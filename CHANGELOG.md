@@ -12,6 +12,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - **Five themes**: Neon, Aurora, Ember, Matrix and Daylight, each with a matching VS Code color theme; header swatches and **Select Theme…**; `agent36.theme` (`auto` follows your editor).
 - **Worktree tree**: worktrees drawn as branches of the main checkout.
 - **Keyboard help** overlay (<kbd>?</kbd>).
+- **Get Started walkthrough** (native VS Code walkthrough with six self-completing steps).
+- **Status-bar quick menu** with every action; clicking a notification title runs its main action.
+- Agent Mode runs the Claude CLI in the agent slot when the Claude Code extension isn't installed.
 - **Jac** and C/C++/Scala/Elixir/Lua/Zig awareness in the indexer; dotted imports resolve from any package root.
 - `CLAUDE_CONFIG_DIR` is honoured when locating Claude Code transcripts.
 - Unit tests, a cross-platform CI with a real-VS Code integration test, and a tag-driven release workflow.
