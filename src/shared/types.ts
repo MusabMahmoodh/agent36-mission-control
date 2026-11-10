@@ -171,6 +171,8 @@ export interface MissionState {
   claudeInstalled: boolean;
   layout: string[];
   inbox: InboxItem[];
+  theme: string;
+  snoozedUntil: number;
   git: GitState;
   deploys: DeployTarget[];
   agents: {
@@ -204,4 +206,7 @@ export type WebviewMessage =
   | { type: 'launch'; prompt: string; mode: 'tab' | 'terminal' | 'worktree' }
   | { type: 'inboxAction'; id: string; index: number }
   | { type: 'inbox'; op: 'read' | 'dismiss' | 'readAll' | 'clear'; id?: string }
-  | { type: 'review'; files: string[]; title: string };
+  | { type: 'review'; files: string[]; title: string }
+  | { type: 'setTheme'; theme: string }
+  | { type: 'snooze'; minutes: number }
+  | { type: 'openDashboard' };

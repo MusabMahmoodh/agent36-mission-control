@@ -14,7 +14,8 @@ import { AGENT_TERMINAL_RE, agentTools, allowedCommands } from './agents/registr
 import { githubActions, githubPRs, githubToken } from './providers/github';
 import { gitlabMRs, gitlabPipelines, gitlabValidate } from './providers/gitlab';
 import { TOKEN_PROVIDERS } from './providers/deploy';
-import { DashboardPanel, SidebarProvider } from './ui/webviews';
+import { DashboardPanel, SideViewProvider } from './ui/webviews';
+import { THEMES, resolveTheme } from './themes';
 
 const SECRET = (id: string) => `agent36.token.${id}`;
 
@@ -38,6 +39,8 @@ class Controller implements vscode.Disposable {
   private fireTimer?: NodeJS.Timeout;
   private out = vscode.window.createOutputChannel('Agent36 Mission Control');
   private status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1000);
+  private bell = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 1000);
+  private notifView?: SideViewProvider;
   private claude: ClaudeWatcher;
   private hookFeed: HookFeed;
   private inbox: Inbox;
@@ -62,6 +65,8 @@ class Controller implements vscode.Disposable {
       claudeInstalled: !!vscode.extensions.getExtension('anthropic.claude-code'),
       layout: this.cfg.layout,
       inbox: [],
+      theme: resolveTheme(),
+      snoozedUntil: ctx.workspaceState.get<number>('agent36.snoozedUntil', 0),
       git: { provider: 'none', connected: false, needsAuth: false, prs: [], loading: true },
       deploys: [],
       agents: { sessions: [], tools: [], terminals: [], worktrees: [], worktreeTotal: 0, hooksInstalled: hooksInstalled(this.root), hooksLive: false },
@@ -98,13 +103,25 @@ class Controller implements vscode.Disposable {
       this.openDashboard();
       setTimeout(() => void DashboardPanel.current?.panel.webview.postMessage({ type: 'focusCmd' }), 200);
     });
+    reg('agent36.openNotifications', () => vscode.commands.executeCommand('agent36.notifications.focus'));
+    reg('agent36.selectTheme', () => this.selectTheme());
+    reg('agent36.snooze', () => this.snoozeNotifications());
     reg('agent36.markAllRead', () => {
       this.inbox.op('readAll');
       this.fire();
     });
 
-    const sidebar = new SidebarProvider(this.ctx.extensionUri, () => this.state, (m, p) => this.onMessage(m, p), this.emitter.event);
-    this.disposables.push(sidebar, vscode.window.registerWebviewViewProvider('agent36.sidebar', sidebar, { webviewOptions: { retainContextWhenHidden: true } }));
+    const onMsg = (m: WebviewMessage) => this.onMessage(m);
+    this.notifView = new SideViewProvider(this.ctx.extensionUri, 'notifications', () => this.state, onMsg, this.emitter.event, true);
+    const sidebar = new SideViewProvider(this.ctx.extensionUri, 'compact', () => this.state, onMsg, this.emitter.event, false);
+    this.disposables.push(
+      this.notifView,
+      sidebar,
+      vscode.window.registerWebviewViewProvider('agent36.notifications', this.notifView, { webviewOptions: { retainContextWhenHidden: true } }),
+      vscode.window.registerWebviewViewProvider('agent36.sidebar', sidebar, { webviewOptions: { retainContextWhenHidden: true } }),
+    );
+    this.bell.command = 'agent36.openNotifications';
+    this.bell.show();
 
     this.status.command = 'agent36.openDashboard';
     this.status.text = '$(pulse) Mission Control';
@@ -133,7 +150,17 @@ class Controller implements vscode.Disposable {
     }
 
     this.disposables.push(
-      vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration('agent36') && this.reloadConfig()),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('agent36')) this.reloadConfig();
+        if (e.affectsConfiguration('agent36.theme') || e.affectsConfiguration('workbench.colorTheme')) {
+          this.state.theme = resolveTheme();
+          this.fire();
+        }
+      }),
+      vscode.window.onDidChangeActiveColorTheme(() => {
+        this.state.theme = resolveTheme();
+        this.fire();
+      }),
       vscode.window.onDidOpenTerminal(() => this.terminalsChanged()),
       vscode.window.onDidCloseTerminal(() => this.terminalsChanged()),
       vscode.extensions.onDidChange(() => {
@@ -164,6 +191,7 @@ class Controller implements vscode.Disposable {
     if (this.remoteTimer) clearTimeout(this.remoteTimer);
     this.disposables.forEach((d) => d.dispose());
     this.status.dispose();
+    this.bell.dispose();
     this.emitter.dispose();
     this.out.dispose();
   }
@@ -667,7 +695,7 @@ class Controller implements vscode.Disposable {
       ['breadcrumbs.enabled', false],
       ['workbench.startupEditor', 'none'],
     ];
-    if (vscode.workspace.getConfiguration('agent36').get('agentMode.applyTheme', true)) keys.push(['workbench.colorTheme', 'Agent36 Neon']);
+    if (vscode.workspace.getConfiguration('agent36').get('agentMode.applyTheme', true)) keys.push(['workbench.colorTheme', THEMES.find((t) => t.id === this.state.theme)?.vscodeTheme ?? 'Agent36 Neon']);
     const run = (cmd: string, ...args: unknown[]) => vscode.commands.executeCommand(cmd, ...args).then(undefined, (e) => this.log(`${cmd}: ${errMsg(e)}`));
     try {
       if (on) {
@@ -800,7 +828,7 @@ class Controller implements vscode.Disposable {
         await this.reviewFiles(a.files ?? [], a.value ?? 'agent changes');
         return;
       case 'reveal':
-        this.onMessage({ type: 'reveal', path: a.value ?? '(root)' }, () => undefined);
+        this.onMessage({ type: 'reveal', path: a.value ?? '(root)' });
         return;
       case 'command':
         if (a.value && (a.value.startsWith('agent36.') || a.value.startsWith('claude-vscode.') || allowedCommands(this.state.agents.tools).has(a.value)))
@@ -811,7 +839,7 @@ class Controller implements vscode.Disposable {
 
   private toast(item: InboxItem) {
     const mode = vscode.workspace.getConfiguration('agent36').get<'important' | 'all' | 'off'>('notifications.toasts', 'important');
-    if (mode === 'off') return;
+    if (mode === 'off' || Date.now() < this.state.snoozedUntil) return;
     if (mode === 'important' && item.severity !== 'error' && !(item.source === 'agent' && item.severity === 'warn')) return;
     const show = item.severity === 'error' ? vscode.window.showErrorMessage : item.severity === 'warn' ? vscode.window.showWarningMessage : vscode.window.showInformationMessage;
     const actions = item.actions.slice(0, 2);
@@ -821,9 +849,54 @@ class Controller implements vscode.Disposable {
     });
   }
 
+  // ─────────────────────────────────────────── themes & snooze
+  private async selectTheme() {
+    const current = vscode.workspace.getConfiguration('agent36').get<string>('theme', 'auto');
+    const pick = await vscode.window.showQuickPick(
+      [
+        { label: '$(sync) Auto', description: 'Follow your VS Code theme (light → Daylight, dark → Neon)', id: 'auto' },
+        ...THEMES.map((t) => ({ label: `$(symbol-color) ${t.name}`, description: t.description, id: t.id })),
+      ].map((x) => ({ ...x, picked: x.id === current, detail: x.id === current ? 'current' : undefined })),
+      { title: 'Mission Control theme', placeHolder: 'Pick a look — the matching VS Code color theme can be applied too' },
+    );
+    if (pick) await this.applyTheme(pick.id, true);
+  }
+
+  private async applyTheme(id: string, askEditor: boolean) {
+    await vscode.workspace.getConfiguration('agent36').update('theme', id, vscode.ConfigurationTarget.Global);
+    this.state.theme = resolveTheme();
+    this.fire();
+    const t = THEMES.find((x) => x.id === id);
+    if (!t) return;
+    const apply = askEditor
+      ? await vscode.window.showInformationMessage(`Also switch VS Code to the "${t.vscodeTheme}" color theme?`, 'Apply', 'Dashboard only')
+      : undefined;
+    if (apply === 'Apply') await vscode.workspace.getConfiguration().update('workbench.colorTheme', t.vscodeTheme, vscode.ConfigurationTarget.Global);
+  }
+
+  private async snoozeNotifications() {
+    const pick = await vscode.window.showQuickPick(
+      [
+        { label: '30 minutes', m: 30 },
+        { label: '1 hour', m: 60 },
+        { label: '4 hours', m: 240 },
+        { label: 'Until tomorrow', m: Math.ceil((new Date().setHours(24, 0, 0, 0) - Date.now()) / 60000) + 8 * 60 },
+        { label: 'Resume notifications', m: 0 },
+      ],
+      { title: 'Snooze pop-up notifications (the inbox keeps collecting)' },
+    );
+    if (pick) await this.setSnooze(pick.m);
+  }
+
+  private async setSnooze(minutes: number) {
+    this.state.snoozedUntil = minutes > 0 ? Date.now() + minutes * 60_000 : 0;
+    await this.ctx.workspaceState.update('agent36.snoozedUntil', this.state.snoozedUntil);
+    this.fire();
+  }
+
   // ─────────────────────────────────────────── UI glue
   private openDashboard(preserveFocus = false, column?: vscode.ViewColumn) {
-    DashboardPanel.show(this.ctx.extensionUri, () => this.state, (m, p) => this.onMessage(m, p), this.emitter.event, preserveFocus, column);
+    DashboardPanel.show(this.ctx.extensionUri, () => this.state, (m) => this.onMessage(m), this.emitter.event, preserveFocus, column);
   }
 
   private updateStatusBar() {
@@ -838,11 +911,15 @@ class Controller implements vscode.Disposable {
     if (s.deploys.length) parts.push(deployFail ? '$(rocket) $(error)' : '$(rocket) $(check)');
     if (unread) parts.push(`$(inbox) ${unread}`);
     this.status.text = parts.join('  ');
+    const snoozed = Date.now() < s.snoozedUntil;
+    this.bell.text = snoozed ? `$(bell-slash)${unread ? ` ${unread}` : ''}` : unread ? `$(bell-dot) ${unread}` : '$(bell)';
+    this.bell.tooltip = snoozed ? `Notifications snoozed until ${new Date(s.snoozedUntil).toLocaleTimeString()}` : `${unread} unread notification${unread === 1 ? '' : 's'}`;
+    this.bell.backgroundColor = unread && !snoozed && s.inbox.some((i) => !i.read && i.severity === 'error') ? new vscode.ThemeColor('statusBarItem.errorBackground') : undefined;
     this.status.tooltip = `Mission Control — ${working} agent(s) working, ${waiting} need you, ${s.git.prs.length} open PRs, ${unread} unread`;
     this.status.backgroundColor = waiting || failing || deployFail ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
   }
 
-  private onMessage(m: WebviewMessage, _post: (s: MissionState) => void) {
+  private onMessage(m: WebviewMessage) {
     switch (m.type) {
       case 'run': {
         const allowed = m.command.startsWith('agent36.') || allowedCommands(this.state.agents.tools).has(m.command);
@@ -886,6 +963,15 @@ class Controller implements vscode.Disposable {
         return;
       case 'review':
         void this.reviewFiles(m.files, m.title);
+        return;
+      case 'setTheme':
+        void this.applyTheme(m.theme, false);
+        return;
+      case 'snooze':
+        void this.setSnooze(m.minutes);
+        return;
+      case 'openDashboard':
+        this.openDashboard();
         return;
     }
   }

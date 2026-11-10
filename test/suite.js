@@ -62,6 +62,23 @@ exports.run = async function () {
   assert.ok(s3.layout.includes('inbox') && s3.layout.includes('code'), 'new layout');
   assert.ok(s3.arch.dirs.length > 0, 'directory tree built');
 
+  // themes: setting drives the dashboard theme
+  await vscode.workspace.getConfiguration('agent36').update('theme', 'ember', vscode.ConfigurationTarget.Global);
+  await wait(500);
+  console.log('theme after setting ember:', api.getState().theme);
+  assert.strictEqual(api.getState().theme, 'ember');
+  await vscode.workspace.getConfiguration('agent36').update('theme', undefined, vscode.ConfigurationTarget.Global);
+
+  // notification center view opens
+  await vscode.commands.executeCommand('agent36.openNotifications');
+  await wait(800);
+  console.log('notifications view opened, unread:', api.getState().inbox.filter((i) => !i.read).length);
+  for (const c of ['agent36.selectTheme', 'agent36.snooze', 'agent36.markAllRead', 'agent36.openNotifications'])
+    assert.ok((await vscode.commands.getCommands(true)).includes(c), `command ${c}`);
+  await vscode.commands.executeCommand('agent36.markAllRead');
+  await wait(300);
+  assert.strictEqual(api.getState().inbox.filter((i) => !i.read).length, 0, 'mark all read');
+
   // agent mode on: dashboard left, [agent / terminal] right
   await vscode.commands.executeCommand('agent36.toggleAgentMode');
   await wait(2000);

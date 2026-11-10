@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ArchEdge, ArchNode, DirNode } from '../shared/types';
-import { relTo } from '../util';
+import { git, relTo } from '../util';
 
 const SOURCE_GLOB = '**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte,py,go,rs,java,kt,cs,rb,php,swift,dart}';
 const EXCLUDE =
@@ -35,9 +35,23 @@ function moduleAt(rel: string, depth: number): string {
   return parts.slice(0, depth).join('/');
 }
 
+const SOURCE_RE = /\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte|py|go|rs|java|kt|cs|rb|php|swift|dart)$/i;
+const SKIP_RE = /(^|\/)(node_modules|\.claude|\.vscode-test|dist|out|build|\.next|\.nuxt|coverage|\.venv|venv|__pycache__|target|vendor|third_party)(\/|$)|\.min\.js$|\.d\.ts$/;
+
+/** Source files to index. Prefers `git ls-files` (fast, respects .gitignore), falls back to a workspace glob. */
+async function listSources(root: string): Promise<string[]> {
+  try {
+    const out = await git(root, 'ls-files', '-co', '--exclude-standard');
+    const files = out.split(/\r?\n/).filter((f) => f && SOURCE_RE.test(f) && !SKIP_RE.test(f));
+    return files.slice(0, MAX_FILES);
+  } catch {
+    const uris = await vscode.workspace.findFiles(new vscode.RelativePattern(root, SOURCE_GLOB), EXCLUDE, MAX_FILES);
+    return uris.map((u) => relTo(root, u.fsPath)).filter((r) => !r.startsWith('/') && !/^[a-zA-Z]:/.test(r));
+  }
+}
+
 export async function buildArchitecture(root: string): Promise<ArchGraph> {
-  const uris = await vscode.workspace.findFiles(new vscode.RelativePattern(root, SOURCE_GLOB), EXCLUDE, MAX_FILES);
-  const files = uris.map((u) => relTo(root, u.fsPath)).filter((r) => !r.startsWith('/') && !/^[a-zA-Z]:/.test(r));
+  const files = await listSources(root);
   const fileSet = new Set(files);
   const dirSet = new Set(files.map((f) => path.posix.dirname(f)));
 

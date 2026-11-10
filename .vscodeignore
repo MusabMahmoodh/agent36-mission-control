@@ -11,3 +11,4 @@ tsconfig.json
 .claude/**
 test/**
 .vscode-test/**
+scripts/**

@@ -36,6 +36,26 @@
         "label": "Agent36 Neon",
         "uiTheme": "vs-dark",
         "path": "./themes/agent36-neon-color-theme.json"
+      },
+      {
+        "label": "Agent36 Aurora",
+        "uiTheme": "vs-dark",
+        "path": "./themes/agent36-aurora-color-theme.json"
+      },
+      {
+        "label": "Agent36 Ember",
+        "uiTheme": "vs-dark",
+        "path": "./themes/agent36-ember-color-theme.json"
+      },
+      {
+        "label": "Agent36 Matrix",
+        "uiTheme": "vs-dark",
+        "path": "./themes/agent36-matrix-color-theme.json"
+      },
+      {
+        "label": "Agent36 Daylight",
+        "uiTheme": "vs",
+        "path": "./themes/agent36-daylight-color-theme.json"
       }
     ],
     "viewsContainers": {
@@ -49,6 +69,11 @@
     },
     "views": {
       "agent36": [
+        {
+          "type": "webview",
+          "id": "agent36.notifications",
+          "name": "Notifications"
+        },
         {
           "type": "webview",
           "id": "agent36.sidebar",
@@ -119,6 +144,30 @@
         "command": "agent36.focusCommandBar",
         "title": "Ask an Agent… (command bar)",
         "category": "Agent36"
+      },
+      {
+        "command": "agent36.selectTheme",
+        "title": "Select Theme…",
+        "category": "Agent36",
+        "icon": "$(symbol-color)"
+      },
+      {
+        "command": "agent36.openNotifications",
+        "title": "Open Notifications",
+        "category": "Agent36",
+        "icon": "$(bell)"
+      },
+      {
+        "command": "agent36.snooze",
+        "title": "Snooze Notifications…",
+        "category": "Agent36",
+        "icon": "$(bell-slash)"
+      },
+      {
+        "command": "agent36.markAllRead",
+        "title": "Mark All Notifications Read",
+        "category": "Agent36",
+        "icon": "$(check-all)"
       }
     ],
     "menus": {
@@ -137,6 +186,16 @@
           "command": "agent36.refresh",
           "when": "view == agent36.sidebar",
           "group": "navigation@3"
+        },
+        {
+          "command": "agent36.markAllRead",
+          "when": "view == agent36.notifications",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agent36.snooze",
+          "when": "view == agent36.notifications",
+          "group": "navigation@2"
         }
       ]
     },
@@ -160,6 +219,11 @@
         "command": "agent36.focusCommandBar",
         "key": "ctrl+alt+k",
         "mac": "cmd+alt+k"
+      },
+      {
+        "command": "agent36.openNotifications",
+        "key": "ctrl+alt+i",
+        "mac": "cmd+alt+i"
       }
     ],
     "configuration": {
@@ -279,6 +343,27 @@
             "Claude Code CLI in a new git worktree"
           ],
           "description": "Where 'Fix with agent' launches the agent."
+        },
+        "agent36.theme": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "neon",
+            "aurora",
+            "ember",
+            "matrix",
+            "daylight"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "Follow the VS Code theme (light → Daylight, dark → Neon)",
+            "Cyan & magenta on deep space",
+            "Teal & violet northern lights",
+            "Warm amber & coral, low blue light",
+            "Phosphor green terminal",
+            "Clean light theme"
+          ],
+          "description": "Mission Control dashboard theme. Use the \"Agent36: Select Theme\" command to also switch VS Code to the matching color theme."
         }
       }
     },
@@ -290,11 +375,11 @@
     ]
   },
   "scripts": {
-    "build": "node esbuild.mjs",
+    "build": "node scripts/gen-themes.mjs && node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc --noEmit",
     "test": "node esbuild.mjs && node test/runTest.js",
-    "package": "npm run typecheck && node esbuild.mjs --production && vsce package --no-dependencies --allow-missing-repository -o agent36-mission-control.vsix"
+    "package": "npm run typecheck && node scripts/gen-themes.mjs && node esbuild.mjs --production && vsce package --no-dependencies --allow-missing-repository -o agent36-mission-control.vsix"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
