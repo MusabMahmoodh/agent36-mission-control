@@ -1,0 +1,13 @@
+src/**
+webview/**
+node_modules/**
+.vscode/**
+**/*.map
+esbuild.mjs
+tsconfig.json
+*.vsix
+.gitignore
+.mission-control.json
+.claude/**
+test/**
+.vscode-test/**

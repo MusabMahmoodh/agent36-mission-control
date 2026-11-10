@@ -1,0 +1,207 @@
+// Shared between the extension host and the webview.
+
+export type Health = 'ok' | 'fail' | 'running' | 'pending' | 'idle' | 'unknown';
+
+export interface PullRequest {
+  id: string;
+  number: number | string;
+  title: string;
+  author: string;
+  isBot: boolean;
+  url: string;
+  branch: string;
+  draft: boolean;
+  ci: Health;
+  ciSummary: string;
+  reviews: string;
+  reviewState: 'approved' | 'changes' | 'pending' | 'none';
+  updatedAt: string;
+}
+
+export interface GitState {
+  provider: 'github' | 'gitlab' | 'none';
+  connected: boolean;
+  needsAuth: boolean;
+  repo?: string;
+  repoUrl?: string;
+  branch?: string;
+  error?: string;
+  prs: PullRequest[];
+  loading: boolean;
+}
+
+export interface Deployment {
+  id: string;
+  project: string;
+  env: string;
+  isProduction: boolean;
+  status: Health;
+  statusText: string;
+  createdAt: string;
+  commit?: string;
+  message?: string;
+  url?: string;
+  inspectUrl?: string;
+}
+
+export interface DeployTarget {
+  key: string;
+  provider: string;
+  label: string;
+  connected: boolean;
+  error?: string;
+  consoleUrl?: string;
+  deployments: Deployment[];
+}
+
+export interface AgentEvent {
+  ts: string;
+  tool: string;
+  target: string;
+  kind: 'edit' | 'read' | 'run' | 'search' | 'web' | 'task' | 'other';
+}
+
+export type AgentStatus = 'working' | 'waiting' | 'idle' | 'done';
+
+export interface AgentSession {
+  id: string;
+  source: 'claude-code';
+  title: string;
+  status: AgentStatus;
+  statusNote?: string;
+  lastActivity: string;
+  startedAt: string;
+  lastPrompt?: string;
+  lastMessage?: string;
+  cwd?: string;
+  branch?: string;
+  model?: string;
+  filesTouched: string[];
+  events: AgentEvent[];
+  toolCount: number;
+  live: boolean; // receiving hook events
+}
+
+export interface AgentToolAction {
+  label: string;
+  command: string;
+  args?: unknown[];
+}
+
+export interface AgentTool {
+  id: string;
+  name: string;
+  installed: boolean;
+  actions: AgentToolAction[];
+}
+
+export interface Worktree {
+  path: string;
+  name: string;
+  branch: string;
+  isMain: boolean;
+  added: number;
+  removed: number;
+  files: number;
+  lastActive?: number;
+}
+
+export interface FileActivity {
+  path: string;
+  status: 'M' | 'A' | 'D' | 'R' | '?' | 'W';
+  added: number;
+  removed: number;
+  events: number;
+  lastTouched?: string;
+  byAgent?: string;
+}
+
+export interface ArchNode {
+  id: string;
+  label: string;
+  files: number;
+  lines: number;
+  hot: number;
+  agent: boolean;
+  lang: string;
+}
+
+export interface ArchEdge {
+  from: string;
+  to: string;
+  weight: number;
+}
+
+export type Severity = 'error' | 'warn' | 'info' | 'success';
+
+export interface InboxAction {
+  label: string;
+  kind: 'url' | 'command' | 'fix' | 'review' | 'reveal';
+  value?: string; // url, command id or path
+  args?: unknown[];
+  prompt?: string; // for 'fix'
+  files?: string[]; // for 'review'
+  primary?: boolean;
+}
+
+export interface InboxItem {
+  id: string;
+  ts: string;
+  severity: Severity;
+  source: 'ci' | 'deploy' | 'agent' | 'review' | 'code';
+  title: string;
+  detail?: string;
+  read: boolean;
+  actions: InboxAction[];
+}
+
+export interface DirNode {
+  path: string;
+  files: number;
+  lines: number;
+  module: string;
+}
+
+export interface MissionState {
+  workspace: string;
+  hasWorkspace: boolean;
+  updatedAt: string;
+  agentMode: boolean;
+  triedAgentMode: boolean;
+  claudeInstalled: boolean;
+  layout: string[];
+  inbox: InboxItem[];
+  git: GitState;
+  deploys: DeployTarget[];
+  agents: {
+    sessions: AgentSession[];
+    tools: AgentTool[];
+    terminals: string[];
+    worktrees: Worktree[];
+    worktreeTotal: number;
+    hooksInstalled: boolean;
+    hooksLive: boolean;
+  };
+  files: FileActivity[];
+  arch: {
+    nodes: ArchNode[];
+    edges: ArchEdge[];
+    dirs: DirNode[];
+    building: boolean;
+    builtAt?: string;
+    fileCount: number;
+  };
+}
+
+// webview -> extension
+export type WebviewMessage =
+  | { type: 'ready' }
+  | { type: 'run'; command: string; args?: unknown[] }
+  | { type: 'openUrl'; url: string }
+  | { type: 'openFile'; path: string }
+  | { type: 'reveal'; path: string }
+  | { type: 'focusTerminal'; name: string }
+  | { type: 'launch'; prompt: string; mode: 'tab' | 'terminal' | 'worktree' }
+  | { type: 'inboxAction'; id: string; index: number }
+  | { type: 'inbox'; op: 'read' | 'dismiss' | 'readAll' | 'clear'; id?: string }
+  | { type: 'review'; files: string[]; title: string };

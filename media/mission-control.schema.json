@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Agent36 Mission Control workspace config",
+  "type": "object",
+  "properties": {
+    "git": {
+      "type": "object",
+      "properties": {
+        "provider": { "enum": ["auto", "github", "gitlab", "none"], "description": "Where pull requests come from." },
+        "host": { "type": "string", "description": "GitLab base URL (self-hosted)." }
+      }
+    },
+    "deploy": {
+      "type": "array",
+      "description": "Deployment platforms shown in the Deployments widget. Tokens are stored in VS Code SecretStorage, never here.",
+      "items": {
+        "type": "object",
+        "required": ["provider"],
+        "properties": {
+          "provider": { "enum": ["vercel", "netlify", "render", "github-actions", "gitlab-ci"] },
+          "project": { "type": "string", "description": "Project / site / service id (omit for all)." },
+          "team": { "type": "string", "description": "Vercel team id." },
+          "label": { "type": "string" }
+        }
+      }
+    },
+    "layout": {
+      "type": "array",
+      "items": { "enum": ["inbox", "agents", "prs", "deploys", "code"] },
+      "description": "Widget order. Remove an entry to hide it."
+    },
+    "refreshSeconds": { "type": "number", "minimum": 20 }
+  }
+}

@@ -1,0 +1,892 @@
+import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as path from 'path';
+import type { DeployTarget, FileActivity, InboxAction, InboxItem, MissionState, WebviewMessage } from './shared/types';
+import { Inbox } from './inbox';
+import { CONFIG_FILE, DeployConfig, loadConfig, MCConfig, patchConfigFile, readConfigFile } from './config';
+import { errMsg, git, IGNORED_DIR, isInside } from './util';
+import { changedFiles, getBranch, getRemote, getTopLevel, isRepo, Remote, worktrees } from './workspace/gitLocal';
+import { FileActivityTracker } from './workspace/activity';
+import { ArchGraph, buildArchitecture } from './workspace/architecture';
+import { ClaudeWatcher } from './agents/claude';
+import { HookFeed, hooksInstalled, installHooks } from './agents/hooks';
+import { AGENT_TERMINAL_RE, agentTools, allowedCommands } from './agents/registry';
+import { githubActions, githubPRs, githubToken } from './providers/github';
+import { gitlabMRs, gitlabPipelines, gitlabValidate } from './providers/gitlab';
+import { TOKEN_PROVIDERS } from './providers/deploy';
+import { DashboardPanel, SidebarProvider } from './ui/webviews';
+
+const SECRET = (id: string) => `agent36.token.${id}`;
+
+export function activate(ctx: vscode.ExtensionContext) {
+  const c = new Controller(ctx);
+  ctx.subscriptions.push(c);
+  c.start();
+  // small API (used by integration tests and other extensions)
+  return { getState: () => c.getState() };
+}
+
+export function deactivate() {}
+
+class Controller implements vscode.Disposable {
+  private root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  private cfg: MCConfig;
+  private state: MissionState;
+  private emitter = new vscode.EventEmitter<MissionState>();
+  private disposables: vscode.Disposable[] = [];
+  private timers: NodeJS.Timeout[] = [];
+  private fireTimer?: NodeJS.Timeout;
+  private out = vscode.window.createOutputChannel('Agent36 Mission Control');
+  private status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1000);
+  private claude: ClaudeWatcher;
+  private hookFeed: HookFeed;
+  private inbox: Inbox;
+  private files?: FileActivityTracker;
+  private graph?: ArchGraph;
+  private gitFiles: FileActivity[] = [];
+  private remote?: Remote;
+  private repo = false;
+  private remoteBusy = false;
+  private wtAt = 0;
+  private archTimer?: NodeJS.Timeout;
+  private remoteTimer?: NodeJS.Timeout;
+
+  constructor(private ctx: vscode.ExtensionContext) {
+    this.cfg = loadConfig(this.root);
+    this.state = {
+      workspace: this.root ? path.basename(this.root) : 'No folder open',
+      hasWorkspace: !!this.root,
+      updatedAt: new Date().toISOString(),
+      agentMode: ctx.workspaceState.get('agent36.agentMode', false),
+      triedAgentMode: ctx.globalState.get('agent36.triedAgentMode', false),
+      claudeInstalled: !!vscode.extensions.getExtension('anthropic.claude-code'),
+      layout: this.cfg.layout,
+      inbox: [],
+      git: { provider: 'none', connected: false, needsAuth: false, prs: [], loading: true },
+      deploys: [],
+      agents: { sessions: [], tools: [], terminals: [], worktrees: [], worktreeTotal: 0, hooksInstalled: hooksInstalled(this.root), hooksLive: false },
+      files: [],
+      arch: { nodes: [], edges: [], dirs: [], building: false, fileCount: 0 },
+    };
+    this.inbox = new Inbox(ctx.workspaceState, (item) => this.toast(item));
+    this.claude = new ClaudeWatcher(this.root, () => this.agentsChanged());
+    this.hookFeed = new HookFeed(this.root, (id) => this.claude.has(id), (e) => {
+      this.state.agents.hooksLive = true;
+      this.claude.hook(e);
+    });
+  }
+
+  getState(): MissionState {
+    return this.state;
+  }
+
+  // ─────────────────────────────────────────── lifecycle
+  start() {
+    const reg = (id: string, fn: (...a: any[]) => any) => this.disposables.push(vscode.commands.registerCommand(id, fn));
+    reg('agent36.openDashboard', () => this.openDashboard());
+    reg('agent36.refresh', () => this.refreshAll());
+    reg('agent36.newAgent', () => this.newAgent());
+    reg('agent36.toggleAgentMode', () => this.toggleAgentMode());
+    reg('agent36.connectGit', () => this.connectGit());
+    reg('agent36.connectDeploy', () => this.connectDeploy());
+    reg('agent36.removeDeploy', () => this.removeDeploy());
+    reg('agent36.disconnect', () => this.disconnect());
+    reg('agent36.installClaudeHooks', () => this.installClaudeHooks());
+    reg('agent36.openConfig', () => this.openConfig());
+    reg('agent36.rebuildArchitecture', () => this.rebuildArch());
+    reg('agent36.focusCommandBar', () => {
+      this.openDashboard();
+      setTimeout(() => void DashboardPanel.current?.panel.webview.postMessage({ type: 'focusCmd' }), 200);
+    });
+    reg('agent36.markAllRead', () => {
+      this.inbox.op('readAll');
+      this.fire();
+    });
+
+    const sidebar = new SidebarProvider(this.ctx.extensionUri, () => this.state, (m, p) => this.onMessage(m, p), this.emitter.event);
+    this.disposables.push(sidebar, vscode.window.registerWebviewViewProvider('agent36.sidebar', sidebar, { webviewOptions: { retainContextWhenHidden: true } }));
+
+    this.status.command = 'agent36.openDashboard';
+    this.status.text = '$(pulse) Mission Control';
+    this.status.show();
+
+    this.state.agents.tools = agentTools();
+    this.state.agents.terminals = this.agentTerminals();
+
+
+    if (this.root) {
+      this.files = new FileActivityTracker(this.root, () => {
+        this.mergeFiles();
+        this.scheduleArchHeat();
+      });
+      this.disposables.push(this.files);
+      const cfgWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(this.root, CONFIG_FILE));
+      const reload = () => this.reloadConfig();
+      cfgWatcher.onDidChange(reload);
+      cfgWatcher.onDidCreate(reload);
+      cfgWatcher.onDidDelete(reload);
+      this.disposables.push(cfgWatcher);
+      this.disposables.push(
+        vscode.workspace.onDidCreateFiles(() => this.scheduleArchRebuild()),
+        vscode.workspace.onDidDeleteFiles(() => this.scheduleArchRebuild()),
+      );
+    }
+
+    this.disposables.push(
+      vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration('agent36') && this.reloadConfig()),
+      vscode.window.onDidOpenTerminal(() => this.terminalsChanged()),
+      vscode.window.onDidCloseTerminal(() => this.terminalsChanged()),
+      vscode.extensions.onDidChange(() => {
+        this.state.agents.tools = agentTools();
+        this.state.claudeInstalled = !!vscode.extensions.getExtension('anthropic.claude-code');
+        this.fire();
+      }),
+      vscode.authentication.onDidChangeSessions((e) => e.provider.id === 'github' && this.refreshRemote()),
+    );
+
+    // loops
+    this.every(2000, () => this.claude.poll());
+    this.every(1000, () => this.hookFeed.poll());
+    this.every(10000, () => this.refreshLocal());
+    this.every(15000, () => this.fire()); // keeps relative times / statuses fresh
+    this.scheduleRemote(0);
+
+    void this.refreshLocal().then(() => this.refreshRemote());
+    void this.claude.poll();
+    setTimeout(() => this.rebuildArch(), 2500);
+
+    if (this.cfg.openOnStartup && this.root) setTimeout(() => this.openDashboard(true), 600);
+    this.log(`Activated for ${this.root ?? '(no workspace)'}`);
+  }
+
+  dispose() {
+    this.timers.forEach(clearInterval);
+    if (this.remoteTimer) clearTimeout(this.remoteTimer);
+    this.disposables.forEach((d) => d.dispose());
+    this.status.dispose();
+    this.emitter.dispose();
+    this.out.dispose();
+  }
+
+  private every(ms: number, fn: () => unknown) {
+    this.timers.push(setInterval(() => void Promise.resolve(fn()).catch((e) => this.log(errMsg(e))), ms));
+  }
+
+  private scheduleRemote(ms: number) {
+    if (this.remoteTimer) clearTimeout(this.remoteTimer);
+    this.remoteTimer = setTimeout(async () => {
+      await this.refreshRemote();
+      this.scheduleRemote(this.cfg.refreshSeconds * 1000);
+    }, ms || this.cfg.refreshSeconds * 1000);
+  }
+
+  private log(m: string) {
+    this.out.appendLine(`[${new Date().toLocaleTimeString()}] ${m}`);
+  }
+
+  private fire() {
+    if (this.fireTimer) return;
+    this.fireTimer = setTimeout(() => {
+      this.fireTimer = undefined;
+      this.state.updatedAt = new Date().toISOString();
+      this.state.agents.sessions = this.claude.snapshot();
+      this.inbox.observeAgents(this.state.agents.sessions);
+      this.state.inbox = this.inbox.items;
+      this.updateStatusBar();
+      this.emitter.fire(this.state);
+    }, 120);
+  }
+
+  private reloadConfig() {
+    this.cfg = loadConfig(this.root);
+    this.state.layout = this.cfg.layout;
+    this.fire();
+    void this.refreshRemote();
+  }
+
+  private async refreshAll() {
+    await Promise.all([this.refreshLocal(), this.refreshRemote(), this.claude.poll()]);
+    void this.rebuildArch();
+  }
+
+  // ─────────────────────────────────────────── local (git + files)
+  private async refreshLocal() {
+    if (!this.root) return;
+    this.repo = await isRepo(this.root);
+    if (!this.repo) {
+      this.gitFiles = [];
+      this.mergeFiles();
+      return;
+    }
+    const [branch, files, wts, remote] = await Promise.all([
+      getBranch(this.root),
+      changedFiles(this.root).catch(() => []),
+      Date.now() - this.wtAt > 60_000 ? worktrees(this.root).catch(() => undefined) : Promise.resolve(undefined),
+      this.remote ? Promise.resolve(this.remote) : getRemote(this.root),
+    ]);
+    this.remote = remote;
+    this.state.git.branch = branch;
+    this.gitFiles = files;
+    if (wts) {
+      this.wtAt = Date.now();
+      this.state.agents.worktrees = wts.list;
+      this.state.agents.worktreeTotal = wts.total;
+    }
+    this.mergeFiles();
+  }
+
+  private mergeFiles() {
+    const map = new Map<string, FileActivity>();
+    for (const f of this.gitFiles) if (!IGNORED_DIR.test(f.path)) map.set(f.path, { ...f });
+    const live = this.files?.snapshot();
+    if (live) {
+      for (const [p, e] of live) {
+        const cur = map.get(p);
+        if (cur) {
+          cur.events = e.count;
+          cur.lastTouched = new Date(e.last).toISOString();
+        } else if (!this.repo || e.created || e.deleted) {
+          // in a repo, changes that git doesn't report are reverted / ignored files: skip unless new/deleted
+          map.set(p, { path: p, status: e.deleted ? 'D' : 'W', added: 0, removed: 0, events: e.count, lastTouched: new Date(e.last).toISOString() });
+        }
+      }
+    }
+    for (const [p, a] of this.claude.agentEdits()) {
+      const cur = map.get(p);
+      if (cur) {
+        cur.byAgent = a.by;
+        if (!cur.lastTouched || cur.lastTouched < a.ts) cur.lastTouched = a.ts;
+      }
+    }
+    this.state.files = [...map.values()]
+      .sort((a, b) => (b.lastTouched ?? '').localeCompare(a.lastTouched ?? '') || b.added + b.removed - (a.added + a.removed))
+      .slice(0, 300);
+    this.applyArchHeat();
+    if (this.graph) this.inbox.observeFiles(this.state.files, this.graph.moduleOf);
+    this.fire();
+  }
+
+  // ─────────────────────────────────────────── agents
+  private agentsChanged() {
+    this.mergeFiles();
+  }
+
+  private agentTerminals() {
+    return vscode.window.terminals.map((t) => t.name).filter((n) => AGENT_TERMINAL_RE.test(n));
+  }
+
+  private terminalsChanged() {
+    this.state.agents.terminals = this.agentTerminals();
+    this.fire();
+  }
+
+  private async newAgent() {
+    const claudeInstalled = !!vscode.extensions.getExtension('anthropic.claude-code');
+    type Item = vscode.QuickPickItem & { run: () => unknown };
+    const items: Item[] = [];
+    if (claudeInstalled) {
+      items.push({ label: '$(sparkle) Claude Code — new session tab', description: 'Opens a Claude Code tab', run: () => vscode.commands.executeCommand('claude-vscode.editor.open') });
+    }
+    items.push(
+      { label: '$(terminal) Claude Code CLI — new terminal', description: 'Runs `claude` in a named terminal', run: () => this.launchCli('claude') },
+      { label: '$(git-branch) Claude Code CLI — isolated git worktree', description: 'New branch + worktree, agent works in parallel safely', run: () => this.launchWorktreeAgent('claude') },
+      { label: '$(terminal) Codex CLI — new terminal', description: 'Runs `codex`', run: () => this.launchCli('codex') },
+      { label: '$(edit) Custom CLI agent…', description: 'Any command (aider, gemini, opencode…)', run: async () => {
+        const cmd = await vscode.window.showInputBox({ prompt: 'Agent command to run', placeHolder: 'aider --model sonnet' });
+        if (cmd) await this.launchCli(cmd);
+      } },
+    );
+    for (const t of this.state.agents.tools.filter((t) => t.installed && t.id !== 'anthropic.claude-code')) {
+      const a = t.actions[0];
+      if (a) items.push({ label: `$(hubot) ${t.name}`, description: a.label, run: () => vscode.commands.executeCommand(a.command, ...(a.args ?? [])) });
+    }
+    const pick = await vscode.window.showQuickPick(items, { title: 'Launch a coding agent', placeHolder: 'Where should the agent run?' });
+    if (pick) await pick.run();
+  }
+
+  private async askTask(): Promise<string | undefined | null> {
+    const task = await vscode.window.showInputBox({ prompt: 'Task for the agent (optional — leave empty for an interactive session)', placeHolder: 'e.g. add rate limiting to the /api/login route' });
+    return task === undefined ? null : task;
+  }
+
+  private quote(s: string) {
+    return `"${s.replace(/(["`$\\])/g, '\\$1')}"`;
+  }
+
+  private async launchCli(cmd: string, cwd = this.root, name?: string, preset?: string) {
+    const task = preset ?? (cmd === 'claude' || cmd === 'codex' ? await this.askTask() : '');
+    if (task === null) return;
+    this.startTerminalAgent(cmd, task ?? '', cwd, name);
+  }
+
+  private async launchWorktreeAgent(cmd: string, preset?: string) {
+    if (!this.root || !this.repo) {
+      vscode.window.showWarningMessage('Worktree agents need a git repository.');
+      return;
+    }
+    const slug = (preset ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32);
+    const name = await vscode.window.showInputBox({ prompt: 'Branch / worktree name for this agent', value: slug || `agent-${Date.now().toString(36).slice(-4)}`, validateInput: (v) => (/^[\w.-]+$/.test(v) ? undefined : 'Letters, digits, - _ . only') });
+    if (!name) return;
+    const top = (await getTopLevel(this.root)) ?? this.root;
+    const wtPath = path.join(path.dirname(top), `${path.basename(top)}-${name}`);
+    try {
+      await git(top, 'worktree', 'add', wtPath, '-b', `agent/${name}`);
+      this.wtAt = 0;
+    } catch (e) {
+      vscode.window.showErrorMessage(`git worktree add failed: ${errMsg(e)}`);
+      return;
+    }
+    const sub = path.relative(top, this.root);
+    await this.launchCli(cmd, path.join(wtPath, sub), `${cmd} · ${name}`, preset);
+    void this.refreshLocal();
+  }
+
+  private async installClaudeHooks() {
+    if (!this.root) return;
+    const ok = await vscode.window.showInformationMessage(
+      `Add Claude Code hooks to .claude/settings.local.json in this workspace? Each agent event is appended to ${this.hookFeed.path} (local file, nothing leaves your machine) so Mission Control shows "needs you" alerts within a second.`,
+      { modal: true },
+      'Install hooks',
+    );
+    if (ok !== 'Install hooks') return;
+    try {
+      const file = installHooks(this.root);
+      this.state.agents.hooksInstalled = true;
+      this.fire();
+      vscode.window.showInformationMessage(`Hooks installed in ${path.relative(this.root, file)}. New Claude Code sessions will stream live events.`);
+    } catch (e) {
+      vscode.window.showErrorMessage(`Could not install hooks: ${errMsg(e)}`);
+    }
+  }
+
+  // ─────────────────────────────────────────── remote (git host + deploys)
+  private gitProvider(): 'github' | 'gitlab' | 'none' {
+    const p = this.cfg.git.provider;
+    if (p !== 'auto') return p;
+    if (!this.remote) return 'none';
+    if (/github/i.test(this.remote.host)) return 'github';
+    if (/gitlab/i.test(this.remote.host) || this.cfg.git.host.includes(this.remote.host)) return 'gitlab';
+    return 'none';
+  }
+
+  private async refreshRemote() {
+    if (this.remoteBusy || !this.root) {
+      this.state.git.loading = false;
+      return;
+    }
+    this.remoteBusy = true;
+    try {
+      if (!this.remote) this.remote = await getRemote(this.root);
+      await Promise.all([this.refreshPRs(), this.refreshDeploys()]);
+    } finally {
+      this.remoteBusy = false;
+      this.fire();
+    }
+  }
+
+  private async refreshPRs() {
+    const g = this.state.git;
+    const provider = this.gitProvider();
+    g.provider = provider;
+    g.repo = this.remote?.path;
+    g.repoUrl = this.remote?.webUrl;
+    g.error = undefined;
+    g.loading = false;
+    if (provider === 'none' || !this.remote) {
+      g.connected = false;
+      g.needsAuth = false;
+      g.prs = [];
+      if (!this.remote) g.error = this.repo ? 'No git remote found (origin)' : 'Not a git repository';
+      return;
+    }
+    try {
+      if (provider === 'github') {
+        const token = await githubToken(false);
+        g.needsAuth = !token;
+        g.connected = !!token;
+        if (token) {
+          g.prs = await githubPRs(token, this.remote.path);
+          this.inbox.observePRs(g.prs, 'github');
+        }
+      } else {
+        const token = await this.ctx.secrets.get(SECRET('gitlab'));
+        g.needsAuth = !token;
+        g.connected = !!token;
+        g.repoUrl = `${this.cfg.git.host}/${this.remote.path}`;
+        if (token) {
+          g.prs = await gitlabMRs(this.cfg.git.host, token, this.remote.path);
+          this.inbox.observePRs(g.prs, 'gitlab');
+        }
+      }
+    } catch (e) {
+      g.error = errMsg(e);
+      this.log(`PRs: ${g.error}`);
+    }
+  }
+
+  private effectiveDeploys(): DeployConfig[] {
+    if (this.cfg.deploy.length) return this.cfg.deploy;
+    const p = this.gitProvider();
+    if (p === 'github') return [{ provider: 'github-actions', label: 'GitHub Actions' }];
+    if (p === 'gitlab') return [{ provider: 'gitlab-ci', label: 'GitLab CI' }];
+    return [];
+  }
+
+  private async refreshDeploys() {
+    const targets = this.effectiveDeploys();
+    this.state.deploys = await Promise.all(
+      targets.map(async (d, i): Promise<DeployTarget> => {
+        const key = `${d.provider}:${d.project ?? '*'}:${i}`;
+        const tp = TOKEN_PROVIDERS[d.provider];
+        const t: DeployTarget = { key, provider: d.provider, label: d.label || tp?.name || d.provider, connected: false, deployments: [] };
+        try {
+          if (d.provider === 'github-actions') {
+            t.consoleUrl = this.remote ? `${this.remote.webUrl}/actions` : undefined;
+            const token = await githubToken(false);
+            if (!token || !this.remote) throw new Error(token ? 'No GitHub remote' : 'Sign in to GitHub');
+            t.connected = true;
+            t.deployments = await githubActions(token, d.project || this.remote.path);
+          } else if (d.provider === 'gitlab-ci') {
+            const token = await this.ctx.secrets.get(SECRET('gitlab'));
+            const proj = d.project || this.remote?.path;
+            t.consoleUrl = proj ? `${this.cfg.git.host}/${proj}/-/pipelines` : undefined;
+            if (!token || !proj) throw new Error(token ? 'No GitLab project' : 'Connect GitLab');
+            t.connected = true;
+            t.deployments = await gitlabPipelines(this.cfg.git.host, token, proj);
+          } else if (tp) {
+            t.consoleUrl = tp.consoleUrl;
+            const token = await this.ctx.secrets.get(SECRET(tp.id));
+            if (!token) throw new Error(`Connect ${tp.name}`);
+            t.connected = true;
+            t.deployments = await tp.deployments(token, d.project, d.team);
+          } else {
+            throw new Error(`Unknown provider "${d.provider}"`);
+          }
+        } catch (e) {
+          t.error = errMsg(e);
+        }
+        return t;
+      }),
+    );
+    this.inbox.observeDeploys(this.state.deploys);
+  }
+
+  private async connectGit() {
+    const pick = await vscode.window.showQuickPick(
+      [
+        { label: '$(github) GitHub', description: 'Sign in with your VS Code GitHub account', id: 'github' },
+        { label: '$(gitlab) GitLab', description: 'gitlab.com or self-hosted, personal access token (read_api)', id: 'gitlab' },
+        { label: '$(circle-slash) None', description: 'Hide the PR widget data', id: 'none' },
+      ],
+      { title: 'Git provider for pull requests & CI' },
+    );
+    if (!pick) return;
+    if (pick.id === 'github') {
+      const token = await githubToken(true);
+      if (!token) return;
+    } else if (pick.id === 'gitlab') {
+      const host = await vscode.window.showInputBox({ prompt: 'GitLab URL', value: this.cfg.git.host });
+      if (!host) return;
+      const token = await vscode.window.showInputBox({ prompt: 'GitLab personal access token (scope: read_api)', password: true, ignoreFocusOut: true });
+      if (!token) return;
+      try {
+        const user = await gitlabValidate(host.replace(/\/+$/, ''), token);
+        await this.ctx.secrets.store(SECRET('gitlab'), token);
+        vscode.window.showInformationMessage(`GitLab connected as ${user}.`);
+      } catch (e) {
+        vscode.window.showErrorMessage(`GitLab token rejected: ${errMsg(e)}`);
+        return;
+      }
+      if (this.root) patchConfigFile(this.root, (j) => (j.git = { ...(j.git || {}), provider: 'gitlab', host: host.replace(/\/+$/, '') }));
+    }
+    if (this.root && pick.id !== 'gitlab') patchConfigFile(this.root, (j) => (j.git = { ...(j.git || {}), provider: pick.id }));
+    this.reloadConfig();
+  }
+
+  private async connectDeploy() {
+    if (!this.root) {
+      vscode.window.showWarningMessage('Open a folder first — deployment targets are saved per workspace in .mission-control.json.');
+      return;
+    }
+    const items = [
+      ...Object.values(TOKEN_PROVIDERS).map((p) => ({ label: p.name, description: 'API token', id: p.id as string })),
+      { label: 'GitHub Actions', description: 'Uses your VS Code GitHub sign-in', id: 'github-actions' },
+      { label: 'GitLab CI', description: 'Uses your GitLab token', id: 'gitlab-ci' },
+    ];
+    const pick = await vscode.window.showQuickPick(items, { title: 'Connect a deployment platform' });
+    if (!pick) return;
+    const entry: DeployConfig = { provider: pick.id as DeployConfig['provider'], label: pick.label };
+    const tp = TOKEN_PROVIDERS[pick.id];
+    if (tp) {
+      let token = await this.ctx.secrets.get(SECRET(tp.id));
+      if (!token || (await vscode.window.showQuickPick(['Use saved token', 'Enter a new token'], { title: `${tp.name} token` })) === 'Enter a new token') {
+        const open = await vscode.window.showInformationMessage(`Create a ${tp.name} API token, then paste it in the next prompt.`, 'Open token page', 'I have one');
+        if (open === 'Open token page') void vscode.env.openExternal(vscode.Uri.parse(tp.tokenUrl));
+        if (!open) return;
+        token = await vscode.window.showInputBox({ prompt: `${tp.name} API token`, password: true, ignoreFocusOut: true });
+        if (!token) return;
+      }
+      try {
+        let scope: string | undefined;
+        if (tp.listScopes) {
+          const scopes = await tp.listScopes(token);
+          if (scopes.length > 1) {
+            const s = await vscode.window.showQuickPick(scopes.map((x) => ({ label: x.label, description: x.detail, id: x.id })), { title: `${tp.name}: account / team` });
+            if (!s) return;
+            scope = s.id || undefined;
+          }
+        }
+        const projects = await tp.listProjects(token, scope);
+        await this.ctx.secrets.store(SECRET(tp.id), token);
+        const proj = await vscode.window.showQuickPick(
+          [{ label: '$(list-flat) All projects', id: '', description: `${projects.length} available` }, ...projects.map((p) => ({ label: p.label, description: p.detail, id: p.id }))],
+          { title: `${tp.name}: which project does this repo deploy to?`, matchOnDescription: true },
+        );
+        if (!proj) return;
+        if (proj.id) {
+          entry.project = proj.id;
+          entry.label = `${tp.name} · ${proj.label}`;
+        }
+        if (scope) entry.team = scope;
+      } catch (e) {
+        vscode.window.showErrorMessage(`${tp.name}: ${errMsg(e)}`);
+        return;
+      }
+    } else if (pick.id === 'github-actions') {
+      if (!(await githubToken(true))) return;
+    } else if (pick.id === 'gitlab-ci' && !(await this.ctx.secrets.get(SECRET('gitlab')))) {
+      await this.connectGit();
+    }
+    patchConfigFile(this.root, (j) => {
+      j.deploy = Array.isArray(j.deploy) ? j.deploy : [];
+      j.deploy.push(entry);
+    });
+    vscode.window.showInformationMessage(`${entry.label} added to Mission Control.`);
+    this.reloadConfig();
+  }
+
+  private async removeDeploy() {
+    if (!this.root) return;
+    const list: DeployConfig[] = readConfigFile(this.root)?.deploy ?? [];
+    if (!list.length) {
+      vscode.window.showInformationMessage('No deployment targets in .mission-control.json.');
+      return;
+    }
+    const pick = await vscode.window.showQuickPick(list.map((d, i) => ({ label: d.label || d.provider, description: d.project, i })), { title: 'Remove deployment target' });
+    if (!pick) return;
+    patchConfigFile(this.root, (j) => j.deploy.splice(pick.i, 1));
+    this.reloadConfig();
+  }
+
+  private async disconnect() {
+    const ids = ['gitlab', ...Object.keys(TOKEN_PROVIDERS)];
+    const have: string[] = [];
+    for (const id of ids) if (await this.ctx.secrets.get(SECRET(id))) have.push(id);
+    if (!have.length) {
+      vscode.window.showInformationMessage('No stored tokens. (GitHub uses your VS Code account — sign out from the Accounts menu.)');
+      return;
+    }
+    const pick = await vscode.window.showQuickPick(have, { title: 'Forget which token?' });
+    if (!pick) return;
+    await this.ctx.secrets.delete(SECRET(pick));
+    vscode.window.showInformationMessage(`${pick} token removed.`);
+    void this.refreshRemote();
+  }
+
+  private async openConfig() {
+    if (!this.root) return;
+    const file = path.join(this.root, CONFIG_FILE);
+    if (!fs.existsSync(file)) {
+      patchConfigFile(this.root, (j) => {
+        j.git = { provider: this.cfg.git.provider, host: this.cfg.git.host };
+        j.deploy = this.cfg.deploy;
+        j.layout = this.cfg.layout;
+      });
+    }
+    await vscode.window.showTextDocument(vscode.Uri.file(file));
+  }
+
+  // ─────────────────────────────────────────── architecture
+  private async rebuildArch() {
+    if (!this.root || this.state.arch.building) return;
+    this.state.arch.building = true;
+    this.fire();
+    try {
+      this.graph = await buildArchitecture(this.root);
+      this.state.arch = { nodes: this.graph.nodes, edges: this.graph.edges, dirs: this.graph.dirs, building: false, builtAt: new Date().toISOString(), fileCount: this.graph.fileCount };
+      this.inbox.observeArch(this.graph.nodes);
+      this.applyArchHeat();
+    } catch (e) {
+      this.log(`Architecture: ${errMsg(e)}`);
+      this.state.arch.building = false;
+    }
+    this.fire();
+  }
+
+  private scheduleArchRebuild() {
+    if (this.archTimer) clearTimeout(this.archTimer);
+    this.archTimer = setTimeout(() => this.rebuildArch(), 20000);
+  }
+
+  private scheduleArchHeat() {
+    /* heat is applied in mergeFiles */
+  }
+
+  private applyArchHeat() {
+    if (!this.graph) return;
+    const heat = new Map<string, number>();
+    const agent = new Set<string>();
+    const cutoff = Date.now() - 30 * 60_000;
+    for (const f of this.state.files) {
+      const m = this.graph.moduleOf(f.path);
+      if (f.lastTouched && Date.parse(f.lastTouched) > cutoff) heat.set(m, (heat.get(m) ?? 0) + Math.max(1, f.events));
+      else if (f.status !== 'W') heat.set(m, (heat.get(m) ?? 0) + 0.25);
+      if (f.byAgent) agent.add(m);
+    }
+    for (const n of this.state.arch.nodes) {
+      n.hot = Math.round((heat.get(n.id) ?? 0) * 10) / 10;
+      n.agent = agent.has(n.id);
+    }
+  }
+
+  // ─────────────────────────────────────────── agent mode
+  /**
+   * Agent Mode layout:
+   *   ┌──────────────────┬────────────────┐
+   *   │                  │  Claude Code   │  2/3
+   *   │  Mission Control ├────────────────┤
+   *   │                  │  Terminal      │  1/3
+   *   └──────────────────┴────────────────┘
+   */
+  private async toggleAgentMode() {
+    const on = !this.state.agentMode;
+    const conf = vscode.workspace.getConfiguration();
+    const target = this.root ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+    const keys: [string, unknown][] = [
+      ['editor.minimap.enabled', false],
+      ['breadcrumbs.enabled', false],
+      ['workbench.startupEditor', 'none'],
+    ];
+    if (vscode.workspace.getConfiguration('agent36').get('agentMode.applyTheme', true)) keys.push(['workbench.colorTheme', 'Agent36 Neon']);
+    const run = (cmd: string, ...args: unknown[]) => vscode.commands.executeCommand(cmd, ...args).then(undefined, (e) => this.log(`${cmd}: ${errMsg(e)}`));
+    try {
+      if (on) {
+        const saved: Record<string, unknown> = {};
+        for (const [k, v] of keys) {
+          const insp = conf.inspect(k);
+          saved[k] = target === vscode.ConfigurationTarget.Workspace ? insp?.workspaceValue : insp?.globalValue;
+          await conf.update(k, v, target);
+        }
+        await this.ctx.workspaceState.update('agent36.savedSettings', saved);
+        await this.ctx.globalState.update('agent36.triedAgentMode', true);
+        this.state.triedAgentMode = true;
+        await run('workbench.action.closeSidebar');
+        await run('workbench.action.closePanel');
+        await run('workbench.action.closeAuxiliaryBar');
+        await this.applyAgentLayout();
+      } else {
+        const saved = this.ctx.workspaceState.get<Record<string, unknown>>('agent36.savedSettings', {});
+        for (const [k] of keys) await conf.update(k, saved[k], target);
+        await run('workbench.action.joinAllGroups');
+        await run('workbench.view.explorer');
+      }
+    } catch (e) {
+      vscode.window.showErrorMessage(`Agent Mode: ${errMsg(e)}`);
+    }
+    this.state.agentMode = on;
+    await this.ctx.workspaceState.update('agent36.agentMode', on);
+    this.fire();
+  }
+
+  private async applyAgentLayout() {
+    const run = (cmd: string, ...args: unknown[]) => vscode.commands.executeCommand(cmd, ...args).then(undefined, (e) => this.log(`${cmd}: ${errMsg(e)}`));
+    // columns: [dashboard | [agent (2/3) / terminal (1/3)]]
+    await run('vscode.setEditorLayout', { orientation: 0, groups: [{ size: 0.55 }, { size: 0.45, groups: [{ size: 0.67 }, { size: 0.33 }] }] });
+    this.openDashboard(false, vscode.ViewColumn.One);
+    if (this.state.claudeInstalled) {
+      const hasClaudeTab = vscode.window.tabGroups.all.some((g) => g.viewColumn === vscode.ViewColumn.Two && g.tabs.some((t) => (t.input as any)?.viewType?.includes('claudeVSCodePanel')));
+      if (!hasClaudeTab) await run('claude-vscode.editor.open', undefined, undefined, vscode.ViewColumn.Two);
+    }
+    const hasTerm = vscode.window.tabGroups.all.some((g) => g.viewColumn === vscode.ViewColumn.Three && g.tabs.some((t) => t.input instanceof vscode.TabInputTerminal));
+    if (!hasTerm) {
+      vscode.window.createTerminal({ name: 'agent shell', cwd: this.root, iconPath: new vscode.ThemeIcon('terminal'), location: { viewColumn: vscode.ViewColumn.Three, preserveFocus: true } });
+    }
+  }
+
+  // ─────────────────────────────────────────── launching & reviewing
+  /** Start an agent on a task: Claude tab (default), CLI terminal, or isolated worktree. */
+  private async launchAgent(prompt: string, mode: 'tab' | 'terminal' | 'worktree' = 'tab') {
+    prompt = prompt.trim();
+    if (mode === 'tab' && this.state.claudeInstalled) {
+      try {
+        await vscode.commands.executeCommand('claude-vscode.editor.open', undefined, prompt || undefined, this.state.agentMode ? vscode.ViewColumn.Two : undefined);
+        if (prompt) void vscode.env.clipboard.writeText(prompt);
+        return;
+      } catch (e) {
+        this.log(`Claude tab launch failed, falling back to terminal: ${errMsg(e)}`);
+      }
+    }
+    if (mode === 'worktree') {
+      await this.launchWorktreeAgent('claude', prompt);
+      return;
+    }
+    this.startTerminalAgent('claude', prompt, this.root);
+  }
+
+  private startTerminalAgent(cmd: string, task: string, cwd?: string, name?: string) {
+    const bin = cmd.split(' ')[0];
+    const n = vscode.window.terminals.filter((t) => t.name.startsWith(`${bin} ·`)).length + 1;
+    const term = vscode.window.createTerminal({
+      name: name ?? `${bin} · agent ${n}`,
+      cwd,
+      iconPath: new vscode.ThemeIcon('hubot'),
+      color: new vscode.ThemeColor('terminal.ansiCyan'),
+      ...(this.state.agentMode ? { location: { viewColumn: vscode.ViewColumn.Three } } : {}),
+    });
+    term.show();
+    term.sendText(task ? `${cmd} ${this.quote(task)}` : cmd);
+  }
+
+  /** Zed-style multibuffer review of everything an agent touched. */
+  private async reviewFiles(files: string[], title: string) {
+    if (!this.root || !files.length) return;
+    const changed = new Map(this.gitFiles.map((f) => [f.path, f]));
+    const resources: [vscode.Uri, vscode.Uri | undefined, vscode.Uri | undefined][] = [];
+    for (const rel of [...new Set(files)]) {
+      const abs = path.resolve(this.root, rel);
+      if (!isInside(this.root, abs)) continue;
+      const uri = vscode.Uri.file(abs);
+      const st = changed.get(rel)?.status;
+      const exists = fs.existsSync(abs);
+      const head = uri.with({ scheme: 'git', query: JSON.stringify({ path: abs, ref: 'HEAD' }) });
+      if (st === '?' || st === 'A') resources.push([uri, undefined, uri]);
+      else if (st === 'D' || !exists) resources.push([uri, head, undefined]);
+      else if (st) resources.push([uri, head, uri]);
+    }
+    if (!resources.length) {
+      // already committed (or not a repo) — just open the files
+      for (const rel of files.slice(0, 8)) {
+        const abs = path.resolve(this.root, rel);
+        if (isInside(this.root, abs) && fs.existsSync(abs)) await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(abs), { preview: false, viewColumn: vscode.ViewColumn.Beside });
+      }
+      return;
+    }
+    try {
+      await vscode.commands.executeCommand('vscode.changes', `Review · ${title}`, resources);
+    } catch {
+      const [first] = resources;
+      if (first[1] && first[2]) await vscode.commands.executeCommand('vscode.diff', first[1], first[2], `Review · ${path.basename(first[0].fsPath)}`);
+    }
+  }
+
+  private async runInboxAction(id: string, index: number) {
+    const item = this.inbox.items.find((i) => i.id === id);
+    const a = item?.actions[index];
+    if (!item || !a) return;
+    this.inbox.op('read', id);
+    await this.execAction(a);
+    this.fire();
+  }
+
+  private async execAction(a: InboxAction) {
+    switch (a.kind) {
+      case 'url':
+        if (a.value && /^https:\/\//.test(a.value)) await vscode.env.openExternal(vscode.Uri.parse(a.value));
+        return;
+      case 'fix':
+        await this.launchAgent(a.prompt ?? '', vscode.workspace.getConfiguration('agent36').get('fixWith', 'tab'));
+        return;
+      case 'review':
+        await this.reviewFiles(a.files ?? [], a.value ?? 'agent changes');
+        return;
+      case 'reveal':
+        this.onMessage({ type: 'reveal', path: a.value ?? '(root)' }, () => undefined);
+        return;
+      case 'command':
+        if (a.value && (a.value.startsWith('agent36.') || a.value.startsWith('claude-vscode.') || allowedCommands(this.state.agents.tools).has(a.value)))
+          await vscode.commands.executeCommand(a.value, ...(a.args ?? [])).then(undefined, (e) => this.log(errMsg(e)));
+        return;
+    }
+  }
+
+  private toast(item: InboxItem) {
+    const mode = vscode.workspace.getConfiguration('agent36').get<'important' | 'all' | 'off'>('notifications.toasts', 'important');
+    if (mode === 'off') return;
+    if (mode === 'important' && item.severity !== 'error' && !(item.source === 'agent' && item.severity === 'warn')) return;
+    const show = item.severity === 'error' ? vscode.window.showErrorMessage : item.severity === 'warn' ? vscode.window.showWarningMessage : vscode.window.showInformationMessage;
+    const actions = item.actions.slice(0, 2);
+    void show(`${item.title}${item.detail ? ` — ${item.detail}` : ''}`, ...actions.map((a) => a.label)).then((picked) => {
+      const i = actions.findIndex((a) => a.label === picked);
+      if (i >= 0) void this.runInboxAction(item.id, i);
+    });
+  }
+
+  // ─────────────────────────────────────────── UI glue
+  private openDashboard(preserveFocus = false, column?: vscode.ViewColumn) {
+    DashboardPanel.show(this.ctx.extensionUri, () => this.state, (m, p) => this.onMessage(m, p), this.emitter.event, preserveFocus, column);
+  }
+
+  private updateStatusBar() {
+    const s = this.state;
+    const working = s.agents.sessions.filter((x) => x.status === 'working').length;
+    const waiting = s.agents.sessions.filter((x) => x.status === 'waiting').length;
+    const failing = s.git.prs.filter((p) => p.ci === 'fail').length;
+    const deployFail = s.deploys.some((d) => d.deployments[0]?.status === 'fail');
+    const unread = this.inbox.unread;
+    const parts = [`$(hubot) ${working}${waiting ? ` $(bell-dot) ${waiting}` : ''}`];
+    if (s.git.connected) parts.push(`$(git-pull-request) ${s.git.prs.length}${failing ? ` $(error) ${failing}` : ''}`);
+    if (s.deploys.length) parts.push(deployFail ? '$(rocket) $(error)' : '$(rocket) $(check)');
+    if (unread) parts.push(`$(inbox) ${unread}`);
+    this.status.text = parts.join('  ');
+    this.status.tooltip = `Mission Control — ${working} agent(s) working, ${waiting} need you, ${s.git.prs.length} open PRs, ${unread} unread`;
+    this.status.backgroundColor = waiting || failing || deployFail ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+  }
+
+  private onMessage(m: WebviewMessage, _post: (s: MissionState) => void) {
+    switch (m.type) {
+      case 'run': {
+        const allowed = m.command.startsWith('agent36.') || allowedCommands(this.state.agents.tools).has(m.command);
+        if (!allowed) {
+          this.log(`Blocked command from webview: ${m.command}`);
+          return;
+        }
+        void vscode.commands.executeCommand(m.command, ...(m.args ?? [])).then(undefined, (e) => vscode.window.showErrorMessage(errMsg(e)));
+        return;
+      }
+      case 'openUrl':
+        if (/^https:\/\//.test(m.url)) void vscode.env.openExternal(vscode.Uri.parse(m.url));
+        return;
+      case 'openFile': {
+        if (!this.root) return;
+        const abs = path.resolve(this.root, m.path);
+        if (!isInside(this.root, abs) || !fs.existsSync(abs)) return;
+        void vscode.commands.executeCommand('vscode.open', vscode.Uri.file(abs), { preview: true, viewColumn: this.state.agentMode ? vscode.ViewColumn.Two : vscode.ViewColumn.Beside });
+        return;
+      }
+      case 'reveal': {
+        if (!this.root) return;
+        const abs = m.path === '(root)' ? this.root : path.resolve(this.root, m.path);
+        if (abs !== this.root && !isInside(this.root, abs)) return;
+        void vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(abs));
+        return;
+      }
+      case 'focusTerminal': {
+        vscode.window.terminals.find((t) => t.name === m.name)?.show();
+        return;
+      }
+      case 'launch':
+        void this.launchAgent(m.prompt, m.mode);
+        return;
+      case 'inboxAction':
+        void this.runInboxAction(m.id, m.index);
+        return;
+      case 'inbox':
+        this.inbox.op(m.op, m.id);
+        this.fire();
+        return;
+      case 'review':
+        void this.reviewFiles(m.files, m.title);
+        return;
+    }
+  }
+}

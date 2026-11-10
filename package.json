@@ -1,0 +1,307 @@
+{
+  "name": "agent36-mission-control",
+  "displayName": "Agent36 Mission Control",
+  "description": "Agent-first cockpit for VS Code: an inbox for CI/deploy failures and agents that need you, one-click 'fix with agent', live agent activity, PRs, deployments and a living architecture tree — with a futuristic neon theme.",
+  "version": "0.1.0",
+  "publisher": "agent36",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://example.invalid/agent36-mission-control"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Themes",
+    "Visualization",
+    "AI",
+    "Other"
+  ],
+  "keywords": [
+    "agents",
+    "claude",
+    "dashboard",
+    "pull requests",
+    "deployments",
+    "theme"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "themes": [
+      {
+        "label": "Agent36 Neon",
+        "uiTheme": "vs-dark",
+        "path": "./themes/agent36-neon-color-theme.json"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "agent36",
+          "title": "Mission Control",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "agent36": [
+        {
+          "type": "webview",
+          "id": "agent36.sidebar",
+          "name": "Mission Control"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "agent36.openDashboard",
+        "title": "Open Mission Control",
+        "category": "Agent36",
+        "icon": "$(dashboard)"
+      },
+      {
+        "command": "agent36.refresh",
+        "title": "Refresh Everything",
+        "category": "Agent36",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "agent36.newAgent",
+        "title": "Launch New Agent…",
+        "category": "Agent36",
+        "icon": "$(rocket)"
+      },
+      {
+        "command": "agent36.toggleAgentMode",
+        "title": "Toggle Agent Mode (focus layout)",
+        "category": "Agent36"
+      },
+      {
+        "command": "agent36.connectGit",
+        "title": "Connect Git Provider (GitHub / GitLab)…",
+        "category": "Agent36"
+      },
+      {
+        "command": "agent36.connectDeploy",
+        "title": "Connect Deployment Platform…",
+        "category": "Agent36"
+      },
+      {
+        "command": "agent36.removeDeploy",
+        "title": "Remove Deployment Platform…",
+        "category": "Agent36"
+      },
+      {
+        "command": "agent36.disconnect",
+        "title": "Forget Stored Token…",
+        "category": "Agent36"
+      },
+      {
+        "command": "agent36.installClaudeHooks",
+        "title": "Install Claude Code Live Hooks (this workspace)",
+        "category": "Agent36"
+      },
+      {
+        "command": "agent36.openConfig",
+        "title": "Open .mission-control.json",
+        "category": "Agent36"
+      },
+      {
+        "command": "agent36.rebuildArchitecture",
+        "title": "Rebuild Architecture Map",
+        "category": "Agent36"
+      },
+      {
+        "command": "agent36.focusCommandBar",
+        "title": "Ask an Agent… (command bar)",
+        "category": "Agent36"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "agent36.openDashboard",
+          "when": "view == agent36.sidebar",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agent36.newAgent",
+          "when": "view == agent36.sidebar",
+          "group": "navigation@2"
+        },
+        {
+          "command": "agent36.refresh",
+          "when": "view == agent36.sidebar",
+          "group": "navigation@3"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "agent36.openDashboard",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m"
+      },
+      {
+        "command": "agent36.newAgent",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n"
+      },
+      {
+        "command": "agent36.toggleAgentMode",
+        "key": "ctrl+alt+a",
+        "mac": "cmd+alt+a"
+      },
+      {
+        "command": "agent36.focusCommandBar",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k"
+      }
+    ],
+    "configuration": {
+      "title": "Agent36 Mission Control",
+      "properties": {
+        "agent36.openOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open the Mission Control dashboard when a workspace opens."
+        },
+        "agent36.refreshSeconds": {
+          "type": "number",
+          "default": 60,
+          "minimum": 20,
+          "description": "How often to poll remote services (PRs, CI, deployments)."
+        },
+        "agent36.git.provider": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "github",
+            "gitlab",
+            "none"
+          ],
+          "default": "auto",
+          "description": "Git hosting provider for the PR widget. 'auto' detects it from the origin remote."
+        },
+        "agent36.gitlab.host": {
+          "type": "string",
+          "default": "https://gitlab.com",
+          "description": "GitLab base URL (for self-hosted GitLab)."
+        },
+        "agent36.deploy": {
+          "type": "array",
+          "default": [],
+          "description": "Deployment targets. Prefer the 'Connect Deployment Platform' command, which writes .mission-control.json.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "vercel",
+                  "netlify",
+                  "render",
+                  "github-actions",
+                  "gitlab-ci"
+                ]
+              },
+              "project": {
+                "type": "string"
+              },
+              "team": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "provider"
+            ]
+          }
+        },
+        "agent36.layout": {
+          "type": "array",
+          "default": [
+            "inbox",
+            "agents",
+            "prs",
+            "deploys",
+            "code"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "inbox",
+              "agents",
+              "prs",
+              "deploys",
+              "code"
+            ]
+          },
+          "description": "Widget order on the dashboard. Remove an entry to hide that widget."
+        },
+        "agent36.agentMode.applyTheme": {
+          "type": "boolean",
+          "default": true,
+          "description": "Switch to the Agent36 Neon theme when Agent Mode is turned on."
+        },
+        "agent36.notifications.toasts": {
+          "type": "string",
+          "enum": [
+            "important",
+            "all",
+            "off"
+          ],
+          "default": "important",
+          "enumDescriptions": [
+            "CI failures, deploy failures and agents that need you",
+            "Every inbox notification",
+            "Inbox only, no pop-ups"
+          ],
+          "description": "Which inbox notifications also pop up as VS Code notifications."
+        },
+        "agent36.fixWith": {
+          "type": "string",
+          "enum": [
+            "tab",
+            "terminal",
+            "worktree"
+          ],
+          "default": "tab",
+          "enumDescriptions": [
+            "Claude Code tab (prompt prefilled)",
+            "Claude Code CLI in a terminal",
+            "Claude Code CLI in a new git worktree"
+          ],
+          "description": "Where 'Fix with agent' launches the agent."
+        }
+      }
+    },
+    "jsonValidation": [
+      {
+        "fileMatch": ".mission-control.json",
+        "url": "./media/mission-control.schema.json"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node esbuild.mjs && node test/runTest.js",
+    "package": "npm run typecheck && node esbuild.mjs --production && vsce package --no-dependencies --allow-missing-repository -o agent36-mission-control.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0"
+  }
+}
