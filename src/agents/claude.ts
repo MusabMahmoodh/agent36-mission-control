@@ -50,7 +50,7 @@ export class ClaudeWatcher {
   private sessions = new Map<string, Internal>();
   private offsets = new Map<string, number>();
   private partial = new Map<string, string>();
-  private base = path.join(os.homedir(), '.claude', 'projects');
+  private base = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
   private polling = false;
 
   constructor(private root: string | undefined, private onChange: () => void) {}

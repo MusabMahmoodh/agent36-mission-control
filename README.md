@@ -1,110 +1,183 @@
+<div align="center">
+
+<img src="media/icon.png" width="112" alt="Agent36 Mission Control logo" />
+
 # Agent36 Mission Control
 
-**The agent-first cockpit for VS Code.** You run the agents, and Mission Control shows you what needs your attention.
+### The cockpit for agent-first development in VS Code.
 
-When coding agents write most of the code, your job changes from typing to supervising. You need to know which agent is stuck, which PR is red, whether production is healthy, and which part of the codebase is changing. Mission Control puts all of that on one screen, and most problems can be handed back to an agent with one click.
+Your coding agents write the code. Mission Control shows you **what needs you**:<br/>
+red CI, failed deploys, an agent waiting for permission, and which parts of the codebase are changing right now.
+
+[![CI](https://github.com/MusabMahmoodh/agent36-mission-control/actions/workflows/ci.yml/badge.svg)](https://github.com/MusabMahmoodh/agent36-mission-control/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-22d3ee.svg)](LICENSE)
+![VS Code](https://img.shields.io/badge/VS%20Code-%E2%89%A51.90-e879f9)
+![Works with](https://img.shields.io/badge/works%20with-Claude%20Code%20%C2%B7%20Copilot%20%C2%B7%20Codex%20%C2%B7%20Cline-a3e635)
+![Local first](https://img.shields.io/badge/telemetry-none-34d399)
+
+[**Quick start**](#-quick-start) · [**Features**](#-features) · [**Docs**](docs/) · [**Roadmap**](#-roadmap) · [**Contributing**](CONTRIBUTING.md)
+
+<img src="docs/assets/demo.gif" alt="Mission Control: an agent works, CI fails, the inbox offers a one-click fix, the fix ships, and the theme cycles" width="100%" />
+
+</div>
+
+---
+
+## Why
+
+When agents write most of the code, your job shifts from **typing** to **supervising**. The questions you ask all day are no longer "where is that function?" but:
+
+- *Which agent is stuck waiting for me?*
+- *Did that PR go red? Can someone fix it?*
+- *Is production healthy after the last merge?*
+- *What is the agent actually touching, and should I review it?*
+
+Answering those means hopping between the terminal, GitHub, Vercel and five editor tabs. **Mission Control puts all of it on one screen inside VS Code, and turns almost every problem into a one-click hand-off back to an agent.**
+
+## ✨ Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### ◈ Inbox & notification center
+One feed for everything that needs a human: **CI failures**, **failed deploys**, **production releases**, **agents waiting for permission**, **agents that finished**, **"changes requested" reviews**, **new modules** and **bursts of agent edits**. It has its own sidebar panel with a badge, a status-bar bell and snooze, and urgent items also appear as pop-ups.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/assets/notifications.png" alt="Notification center" width="260" />
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### ✦ Fix with agent
+Every failure arrives with a **ready-to-run prompt** containing the PR, branch, failing checks, log URL and the exact `gh` / `glab` commands. One click opens Claude Code with it. The same goes for "changes requested" reviews and broken deploys.
+
+### ✓ One-click review
+**Review changes** opens everything an agent touched in a single multi-file diff view, so there's nothing to hunt for.
+
+</td>
+<td valign="top">
+
+### ⬡ Live agent activity
+Every Claude Code session in the workspace, live: **WORKING · NEEDS YOU · IDLE**, the last prompt, every tool call, the files it edited, model and branch. It needs no setup because it reads Claude Code's own session logs. Optional hooks add instant "needs you" alerts.
+
+Launch buttons cover **Copilot, Codex, Cline, Roo, Continue, Gemini, Amazon Q** and more. Parallel **git worktrees** are drawn as a branch tree.
+
+</td>
+</tr>
+</table>
+
+### ⌬ A living map of your codebase
+
+The architecture is drawn as a **tree**, merged with live activity. Folders grow with size, glow when they change and pulse magenta while an agent is editing them. Changed files hang off their folder with `+/−` counts. Switch to **List** for a compact tree with `→ imports ← used-by` badges, or **Deps** for the module dependency graph. Filter by path in either view.
+
+<img src="docs/assets/codebase-map.png" alt="Codebase map" width="100%" />
+
+### ✦ Command bar
+Type a task and press <kbd>Enter</kbd>. The agent runs in a **Claude tab**, a **terminal**, or an **isolated git worktree** on its own branch, so parallel agents never collide. Press <kbd>/</kbd> from anywhere in the dashboard to jump to it.
+
+### ◧ Agent Mode
+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>A</kbd> switches VS Code into a layout built for supervising agents:
 
 ```
-┌──────────────────────────────┬─────────────────────┐
-│  ✦ Describe a task…   Launch │                     │
-│  ◈ INBOX                     │   Claude Code       │
-│   ✕ CI failing on #142       │   (your agent)      │
-│     [✦ Fix with agent]       │                     │
-│   ! Docs refresh needs you   │                     │
-│  ⬡ AGENTS   ⎇ PRs   ▲ DEPLOY ├─────────────────────┤
-│  ⌬ CODEBASE (tree / graph)   │   terminal          │
-└──────────────────────────────┴─────────────────────┘
-               Agent Mode  ·  Ctrl+Alt+A
+┌──────────────────────────┬─────────────────────┐
+│                          │   Claude Code       │  ⅔
+│     Mission Control      ├─────────────────────┤
+│                          │   terminal          │  ⅓
+└──────────────────────────┴─────────────────────┘
 ```
 
-## Features
+Clutter is hidden and the matching color theme is applied. Press it again to restore your layout and settings.
 
-| | |
-|---|---|
-| **◈ Inbox** | One feed for everything that needs you: CI failures, failed deploys, production releases, agents waiting for permission, agents that finished, new modules, and bursts of agent edits. Important items also pop up as VS Code notifications. |
-| **✦ Fix with agent** | One click on a CI failure, failed deploy, or "changes requested" review opens Claude Code with a prompt that already contains the PR, branch, logs and the `gh` commands it needs. |
-| **✓ Review changes** | Opens every file an agent touched in one multi-file diff view, with nothing to hunt for. |
-| **✦ Command bar** | Type a task and press Enter. Choose whether the agent runs in a Claude tab, a terminal, or its own **git worktree** so it doesn't touch your current checkout. Press `/` to focus it. |
-| **⬡ Agents** | Every Claude Code session for this workspace, live: WORKING, NEEDS YOU or IDLE, plus last prompt, tool calls, files touched, model and branch. Also has launch buttons for Copilot, Codex, Cline, Roo, Continue and others, plus agent terminals and your most active worktrees. |
-| **⎇ Pull requests** | GitHub or GitLab (self-hosted works too): CI state, reviews, an AGENT badge on bot-authored PRs, and filters. |
-| **▲ Deployments** | Vercel, Netlify, Render, GitHub Actions and GitLab CI. Production is highlighted and links go to the live site and logs. |
-| **⌬ Codebase** | The architecture as a **tree**, merged with live activity. Folders show size, churn, `→ imports ← used-by` badges and agent markers. Switch to **Graph** for the module dependency map. **Active** shows only what's changing; **All** browses everything. |
-| **Agent Mode** | `Ctrl+Alt+A` switches to a layout built for supervising: dashboard on the left, agent at the top right, terminal below it (⅓ height), clutter hidden, and the Neon theme on. Press again to restore your layout and settings. |
-| **Agent36 Neon** | A dark, futuristic color theme to match. |
+### ⎇ PRs & CI · ▲ Deployments
+GitHub or GitLab (including self-hosted) pull requests show CI status, reviews, an **AGENT** badge on bot-authored PRs, and filters. Deployments from **Vercel, Netlify, Render, GitHub Actions and GitLab CI** highlight production and link to the live URL and logs.
 
-What it borrows from other tools: the inbox of agent tasks (Antigravity's Agent Manager), multi-file diff review (Zed), "fix it" agents on CI failures (Copilot coding agent, Conductor), parallel agents in separate worktrees (Conductor, Cursor background agents), and a single prompt box to start work (Cursor, Warp).
+### 🎨 Five themes
+**Neon · Aurora · Ember · Matrix · Daylight**. Each one themes the dashboard *and* ships a matching full VS Code color theme. Switch with the swatches in the header.
 
-## Install
+<img src="docs/assets/themes.png" alt="Themes: Neon, Aurora, Ember, Matrix, Daylight" width="100%" />
+
+## 🚀 Quick start
 
 ```bash
-npm install
-npm run package
+git clone https://github.com/MusabMahmoodh/agent36-mission-control
+cd agent36-mission-control
+npm install && npm run package
 code --install-extension agent36-mission-control.vsix
 ```
 
-**WSL / Remote:** install it into the remote extension host. From a terminal *inside* a VS Code Remote window, run `code --install-extension agent36-mission-control.vsix`. Or run `~/.vscode-server/bin/<commit>/bin/code-server --install-extension <path>` from WSL.
+Reload VS Code. Mission Control opens on startup, and the **Get started** checklist in the inbox walks you through setup in about two minutes:
 
-On first open, the **Get started** checklist in the Inbox walks you through setup (about 2 minutes).
+1. **Connect GitHub** (uses your VS Code account, no token) or GitLab
+2. **Connect a deployment platform**: Vercel, Netlify or Render (GitHub Actions / GitLab CI work automatically)
+3. **Enable live agent alerts** (optional, one click)
+4. **Ask an agent something** in the command bar, then try **Agent Mode**
 
-## Shortcuts
+> **WSL / Remote / Codespaces:** install it on the remote side. From a terminal inside the remote window run `code --install-extension agent36-mission-control.vsix`. See [docs/getting-started.md](docs/getting-started.md#remote-wsl-ssh-codespaces).
 
-| Keys | Action |
+## ⌨️ Shortcuts
+
+| Keys | |
 |---|---|
-| `Ctrl+Alt+M` | Open Mission Control |
-| `Ctrl+Alt+K` / `/` | Focus the command bar (ask an agent) |
-| `Ctrl+Alt+N` | Launch an agent (Claude tab, CLI, worktree, Codex, any CLI) |
-| `Ctrl+Alt+A` | Toggle Agent Mode |
+| <kbd>/</kbd> · <kbd>Ctrl+Alt+K</kbd> | Ask an agent (command bar) |
+| <kbd>Ctrl+Alt+M</kbd> | Open Mission Control |
+| <kbd>Ctrl+Alt+I</kbd> | Open notifications |
+| <kbd>Ctrl+Alt+A</kbd> | Toggle Agent Mode |
+| <kbd>Ctrl+Alt+N</kbd> | Launch an agent (tab · terminal · worktree · Codex · any CLI) |
+| <kbd>?</kbd> | Shortcut help inside the dashboard |
 
-## Connect your stack
+## 🔒 Privacy
 
-- **Git:** `Agent36: Connect Git Provider`. GitHub uses your VS Code account; GitLab takes a URL and a `read_api` token.
-- **Deployments:** `Agent36: Connect Deployment Platform`, then pick a team and project. If nothing is configured, GitHub Actions or GitLab CI is used automatically.
-- **Live agent alerts:** `Agent36: Install Claude Code Live Hooks`. Each agent event is appended to `~/.claude/agent36-events.jsonl`, and every VS Code window (Windows or WSL) reads it and keeps only the events for its own workspace. No ports are opened and nothing leaves your machine. Without hooks, Mission Control reads Claude Code's session transcripts every 2 seconds.
+- **No telemetry, no backend.** Everything runs inside your editor.
+- API tokens live in VS Code **SecretStorage**, never in files.
+- Live agent alerts are written to a local file (`~/.claude/agent36-events.jsonl`). **No ports are opened.**
+- The only network calls go to the providers you connect (GitHub, GitLab, Vercel, Netlify, Render).
 
-Tokens live in VS Code SecretStorage. Per-repo config lives in `.mission-control.json`, which is safe to commit:
+## 🧭 How it works
 
-```json
-{
-  "git": { "provider": "auto" },
-  "deploy": [{ "provider": "vercel", "project": "prj_123", "label": "Vercel · web" }],
-  "layout": ["inbox", "agents", "prs", "deploys", "code"]
-}
+```
+ Claude Code transcripts ─┐      ┌─► Inbox engine ──► notifications · toasts · badge
+ hook event feed ─────────┤      │
+ git (status, worktrees) ─┼─► Controller (state) ─► diff-sync ─► webviews (dashboard · sidebar · notifications)
+ GitHub / GitLab APIs ────┤      │
+ Vercel / Netlify / Render┤      └─► Agent launcher ─► Claude tab · terminal · git worktree
+ architecture indexer ────┘
 ```
 
-| Setting | Default | |
-|---|---|---|
-| `agent36.notifications.toasts` | `important` | `important` (failures + agents that need you), `all`, or `off` |
-| `agent36.fixWith` | `tab` | Where "Fix with agent" runs: Claude `tab`, `terminal`, or `worktree` |
-| `agent36.openOnStartup` | `true` | Open the dashboard when a workspace opens |
-| `agent36.refreshSeconds` | `60` | How often to poll PRs, CI and deployments |
+Read [docs/architecture.md](docs/architecture.md) for the details: how sessions are reconstructed from transcripts, how the inbox decides what's news, and how it stays responsive on large monorepos.
 
-## Develop
+## 🗺️ Roadmap
+
+- [ ] Publish to the VS Code Marketplace and Open VSX
+- [ ] Railway, Fly.io, Cloudflare Pages and AWS Amplify providers
+- [ ] MCP server so agents can query CI, deploy and inbox state themselves
+- [ ] PR actions: merge, re-run checks, check out into a worktree
+- [ ] Live activity for Copilot, Codex and Cline sessions
+- [ ] Shareable team view
+
+Have an idea? [Open a feature request](https://github.com/MusabMahmoodh/agent36-mission-control/issues/new?template=feature_request.yml).
+
+## 🤝 Contributing
+
+PRs are very welcome. Adding a deployment provider is about 40 lines. See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/providers.md](docs/providers.md).
 
 ```bash
-npm run watch       # rebuild on change, then F5 → Extension Development Host
-npm run typecheck
-npm test            # integration test in a throwaway VS Code
+npm install
+npm run watch            # rebuild on change, then press F5 for an Extension Development Host
+npm run test:unit        # fast logic tests
+npm run test:integration # full test in a throwaway VS Code
 ```
 
-| Path | |
-|---|---|
-| `src/extension.ts` | controller: state, layout, commands |
-| `src/inbox.ts` | notification engine (turns state changes into actionable items) |
-| `src/agents/` | Claude transcript watcher, hook feed, agent-extension registry |
-| `src/providers/` | GitHub, GitLab, Vercel, Netlify, Render |
-| `src/workspace/` | git, file activity, architecture and tree indexer |
-| `webview/` | dashboard UI (no framework, about 20 KB) |
+## Inspiration
 
-**Add a deployment platform:** implement `TokenDeployProvider` (`listProjects` and `deployments`) in `src/providers/deploy.ts` and register it in `TOKEN_PROVIDERS`.
-
-## Roadmap
-
-- Railway, Fly.io, Cloudflare Pages and AWS Amplify
-- MCP server so agents can query CI, deploy and inbox state
-- PR actions: merge, re-run CI, and checkout into a worktree
-- Activity details for Copilot, Codex and Cline sessions
-- Publish to the VS Code Marketplace and Open VSX
+The ideas come from the best agent-first tools: the agent inbox (Antigravity's Agent Manager), multi-file review (Zed), "fix it" agents on failing CI (Copilot coding agent, Conductor), parallel worktree agents (Conductor, Cursor background agents) and a single prompt box (Cursor, Warp), all brought into the editor you already use.
 
 ## License
 
-MIT
+[MIT](LICENSE) © Musab Mahmoodh
+
+<div align="center"><sub>If Mission Control saves you a context switch, a ⭐ helps others find it.</sub></div>

@@ -2,12 +2,21 @@
   "name": "agent36-mission-control",
   "displayName": "Agent36 Mission Control",
   "description": "Agent-first cockpit for VS Code: an inbox for CI/deploy failures and agents that need you, one-click 'fix with agent', live agent activity, PRs, deployments and a living architecture tree — with a futuristic neon theme.",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "publisher": "agent36",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#05070d",
+    "theme": "dark"
+  },
   "repository": {
     "type": "git",
-    "url": "https://example.invalid/agent36-mission-control"
+    "url": "https://github.com/MusabMahmoodh/agent36-mission-control"
+  },
+  "homepage": "https://github.com/MusabMahmoodh/agent36-mission-control#readme",
+  "bugs": {
+    "url": "https://github.com/MusabMahmoodh/agent36-mission-control/issues"
   },
   "engines": {
     "vscode": "^1.90.0"
@@ -20,11 +29,23 @@
   ],
   "keywords": [
     "agents",
+    "ai",
     "claude",
+    "claude code",
+    "copilot",
+    "agentic",
     "dashboard",
     "pull requests",
+    "ci",
     "deployments",
-    "theme"
+    "vercel",
+    "netlify",
+    "github",
+    "gitlab",
+    "notifications",
+    "theme",
+    "worktree",
+    "mission control"
   ],
   "activationEvents": [
     "onStartupFinished"
@@ -378,8 +399,10 @@
     "build": "node scripts/gen-themes.mjs && node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "test": "node esbuild.mjs && node test/runTest.js",
-    "package": "npm run typecheck && node scripts/gen-themes.mjs && node esbuild.mjs --production && vsce package --no-dependencies --allow-missing-repository -o agent36-mission-control.vsix"
+    "test": "npm run test:unit && node esbuild.mjs && node test/runTest.js",
+    "package": "npm run typecheck && node scripts/gen-themes.mjs && node esbuild.mjs --production && vsce package --no-dependencies -o agent36-mission-control.vsix",
+    "test:unit": "node scripts/build-tests.mjs && node --test out-test/*.test.js",
+    "test:integration": "node esbuild.mjs && node test/runTest.js"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

@@ -216,7 +216,7 @@ function renderMap(s: MissionState, root: TN): string {
     const label = v.label.length > 24 ? '…' + v.label.slice(-23) : v.label;
     const internal = v.open && (v.kids.length > 0 || v.leaves.length > 0);
     nodes.push(`<g class="tn ${cls}" ${isRoot ? '' : `data-toggle="${esc(n.path)}" data-open="${v.open ? 1 : 0}"`} transform="translate(${v.x.toFixed(1)},${v.y.toFixed(1)})">
-      <title>${esc(n.path || s.workspace)} — ${n.files} source files, ${n.lines.toLocaleString()} lines${n.ch.n ? `\n${n.ch.n} changed (+${n.ch.add} −${n.ch.del})` : ''}${n.ch.agent ? '\nagent editing' : ''}${v.hasKids ? `\nclick to ${v.open ? 'collapse' : 'expand'}` : ''}</title>
+      <title>${esc(n.path || s.workspace)} — ${n.files} files, ${n.lines.toLocaleString()} lines${n.ch.n ? `\n${n.ch.n} changed (+${n.ch.add} −${n.ch.del})` : ''}${n.ch.agent ? '\nagent editing' : ''}${v.hasKids ? `\nclick to ${v.open ? 'collapse' : 'expand'}` : ''}</title>
       ${n.ch.agent ? `<circle class="halo" r="${(rr + 7).toFixed(1)}"/>` : n.ch.recent ? `<circle class="halo warm" r="${(rr + 6).toFixed(1)}"/>` : ''}
       <circle class="core" r="${rr.toFixed(1)}"/>
       ${v.hasKids && !v.open ? `<text class="plus" y="3.5">+</text>` : ''}
@@ -413,7 +413,7 @@ export function renderCode(s: MissionState) {
   const changed = s.files.length, byAgent = s.files.filter((f) => f.byAgent).length;
   setHtml(
     's-code',
-    `<span>${s.arch.nodes.length} modules</span><span>${s.arch.fileCount.toLocaleString()} source files</span><span class="${changed ? 'hl' : ''}">${changed} changed</span>${byAgent ? `<span class="ag">${byAgent} by agents</span>` : ''}${
+    `<span>${s.arch.nodes.length} modules</span><span>${s.arch.fileCount.toLocaleString()} files</span><span class="${changed ? 'hl' : ''}">${changed} changed</span>${byAgent ? `<span class="ag">${byAgent} by agents</span>` : ''}${
       byAgent ? `<a class="lnk" data-review="${esc(JSON.stringify(s.files.filter((f) => f.byAgent).map((f) => f.path)))}" data-title="agent changes">review agent changes ↗</a>` : ''
     }`,
   );

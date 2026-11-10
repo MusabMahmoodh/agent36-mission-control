@@ -4,3 +4,4 @@ dist/
 .vscode-test/
 .mission-control.json
 .claude/
+out-test/

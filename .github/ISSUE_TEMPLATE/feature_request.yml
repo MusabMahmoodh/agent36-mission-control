@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest a widget, provider, agent integration or workflow
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the workflow or pain point, not just the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [New deployment provider, New git provider, New coding-agent integration, Inbox rule, Dashboard / UX, Theme, Other]
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd be up for opening a PR for this

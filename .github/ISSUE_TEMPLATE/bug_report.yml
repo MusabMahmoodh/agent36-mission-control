@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in Mission Control is broken or behaves unexpectedly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time! A short, reproducible report gets fixed fastest.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you see instead? Screenshots welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a repo with …
+        2. Click …
+    validations:
+      required: true
+  - type: dropdown
+    id: widget
+    attributes:
+      label: Area
+      options: [Inbox / notifications, Agents, Pull requests, Deployments, Codebase map, Agent Mode, Themes, Other]
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: 'Mission Control 0.3.0 · VS Code 1.95 · Claude Code 2.1 · Windows 11 / WSL Ubuntu'
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: 'Output panel → "Agent36 Mission Control". Please remove tokens or private URLs.'
+      render: text
