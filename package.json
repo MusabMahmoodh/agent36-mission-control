@@ -401,7 +401,7 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run test:unit && node esbuild.mjs && node test/runTest.js",
     "package": "npm run typecheck && node scripts/gen-themes.mjs && node esbuild.mjs --production && vsce package --no-dependencies -o agent36-mission-control.vsix",
-    "test:unit": "node scripts/build-tests.mjs && node --test out-test/*.test.js",
+    "test:unit": "node scripts/build-tests.mjs --run",
     "test:integration": "node esbuild.mjs && node test/runTest.js"
   },
   "devDependencies": {

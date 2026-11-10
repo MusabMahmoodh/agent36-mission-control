@@ -18,3 +18,11 @@ await esbuild.build({
   alias: { vscode: './test/unit/vscode-stub.ts' },
   logLevel: 'warning',
 });
+
+// `--run`: execute the bundled tests (explicit file list: globbing in `node --test` needs Node 21+).
+if (process.argv.includes('--run')) {
+  const { spawnSync } = await import('child_process');
+  const files = readdirSync('out-test').filter((f) => f.endsWith('.test.js')).map((f) => `out-test/${f}`);
+  const r = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit' });
+  process.exit(r.status ?? 1);
+}
