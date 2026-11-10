@@ -103,6 +103,10 @@ GitHub or GitLab (including self-hosted) pull requests show CI status, reviews, 
 
 ## 🚀 Quick start
 
+**Fastest:** download `agent36-mission-control.vsix` from the [latest release](https://github.com/MusabMahmoodh/agent36-mission-control/releases/latest), then run `code --install-extension agent36-mission-control.vsix` (or **Extensions: Install from VSIX…**).
+
+**From source:**
+
 ```bash
 git clone https://github.com/MusabMahmoodh/agent36-mission-control
 cd agent36-mission-control
