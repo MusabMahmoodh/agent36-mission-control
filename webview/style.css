@@ -343,7 +343,7 @@ body[data-mode="compact"] #cb-mode { display: none; }
 .setup-h b { color: var(--magenta); font-family: var(--mono); letter-spacing: 0; }
 .setup-h .prog { flex: 1; height: 4px; border-radius: 4px; background: rgba(var(--a2), 0.12); overflow: hidden; }
 .setup-h .prog i { display: block; height: 100%; background: linear-gradient(90deg, var(--magenta), var(--cyan)); }
-.setup-h a { letter-spacing: 0; text-transform: none; }
+.setup-h a { letter-spacing: 0; text-transform: none; margin-left: 4px; }
 .setup ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
 .setup li { display: flex; align-items: center; gap: 8px; font-size: 12px; min-height: 24px; }
 .setup li .btn { margin-left: auto; }

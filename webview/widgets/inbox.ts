@@ -20,7 +20,7 @@ export function renderSetup(s: MissionState) {
   const done = steps.filter((x) => x.done).length;
   if (done === steps.length || ui.setupHidden) return '';
   return `<div class="setup">
-    <div class="setup-h"><span>Get started</span><b>${done}/${steps.length}</b><span class="prog"><i style="width:${(done / steps.length) * 100}%"></i></span><a class="dim" data-setup-hide="1">hide</a></div>
+    <div class="setup-h"><span>Get started</span><b>${done}/${steps.length}</b><span class="prog"><i style="width:${(done / steps.length) * 100}%"></i></span><a class="dim" data-cmd="agent36.openWalkthrough" data-args="[]">tour</a><a class="dim" data-setup-hide="1">hide</a></div>
     <ul>${steps
       .map((x) => `<li class="${x.done ? 'done' : ''}"><span class="chk">${x.done ? '✓' : ''}</span><span>${esc(x.label)}</span>${x.done ? '' : cmd('Set up', x.cmd, x.args, 'xs')}</li>`)
       .join('')}</ul>

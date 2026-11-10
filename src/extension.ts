@@ -103,6 +103,7 @@ class Controller implements vscode.Disposable {
       this.openDashboard();
       setTimeout(() => void DashboardPanel.current?.panel.webview.postMessage({ type: 'focusCmd' }), 200);
     });
+    reg('agent36.openWalkthrough', () => vscode.commands.executeCommand('workbench.action.openWalkthrough', 'agent36.agent36-mission-control#agent36.start', false));
     reg('agent36.openNotifications', () => vscode.commands.executeCommand('agent36.notifications.focus'));
     reg('agent36.selectTheme', () => this.selectTheme());
     reg('agent36.snooze', () => this.snoozeNotifications());

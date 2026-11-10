@@ -189,6 +189,12 @@
         "title": "Mark All Notifications Read",
         "category": "Agent36",
         "icon": "$(check-all)"
+      },
+      {
+        "command": "agent36.openWalkthrough",
+        "title": "Open Get Started Walkthrough",
+        "category": "Agent36",
+        "icon": "$(book)"
       }
     ],
     "menus": {
@@ -392,6 +398,87 @@
       {
         "fileMatch": ".mission-control.json",
         "url": "./media/mission-control.schema.json"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "agent36.start",
+        "title": "Get started with Mission Control",
+        "description": "Supervise your coding agents, CI and deployments from one cockpit. About two minutes.",
+        "steps": [
+          {
+            "id": "dashboard",
+            "title": "Open Mission Control",
+            "description": "Your cockpit: inbox, agents, pull requests, deployments and a live map of the codebase.\n[Open Mission Control](command:agent36.openDashboard)",
+            "media": {
+              "image": "media/walkthrough/dashboard.png",
+              "altText": "Mission Control dashboard"
+            },
+            "completionEvents": [
+              "onCommand:agent36.openDashboard"
+            ]
+          },
+          {
+            "id": "git",
+            "title": "Connect GitHub or GitLab",
+            "description": "See pull requests with CI and review state. GitHub uses your VS Code account, so no token is needed.\n[Connect](command:agent36.connectGit)",
+            "media": {
+              "image": "media/walkthrough/notifications.png",
+              "altText": "Notifications"
+            },
+            "completionEvents": [
+              "onCommand:agent36.connectGit"
+            ]
+          },
+          {
+            "id": "deploy",
+            "title": "Connect a deployment platform",
+            "description": "Vercel, Netlify or Render. Failed deploys land in your inbox with a one-click fix.\n[Connect a platform](command:agent36.connectDeploy)",
+            "media": {
+              "image": "media/walkthrough/notifications.png",
+              "altText": "Notifications"
+            },
+            "completionEvents": [
+              "onCommand:agent36.connectDeploy"
+            ]
+          },
+          {
+            "id": "hooks",
+            "title": "Enable live agent alerts",
+            "description": "Know the second an agent needs your permission. Adds Claude Code hooks to this workspace (local only).\n[Enable alerts](command:agent36.installClaudeHooks)",
+            "media": {
+              "image": "media/walkthrough/map.png",
+              "altText": "Codebase map"
+            },
+            "completionEvents": [
+              "onCommand:agent36.installClaudeHooks"
+            ]
+          },
+          {
+            "id": "agentmode",
+            "title": "Try Agent Mode",
+            "description": "Dashboard on the left, your agent top-right, a terminal below. Press Ctrl+Alt+A again to restore your layout.\n[Toggle Agent Mode](command:agent36.toggleAgentMode)",
+            "media": {
+              "image": "media/walkthrough/dashboard.png",
+              "altText": "Agent Mode"
+            },
+            "completionEvents": [
+              "onCommand:agent36.toggleAgentMode"
+            ]
+          },
+          {
+            "id": "theme",
+            "title": "Pick your look",
+            "description": "Neon, Aurora, Ember, Matrix or Daylight, each with a matching VS Code color theme.\n[Select theme](command:agent36.selectTheme)",
+            "media": {
+              "image": "media/walkthrough/themes.png",
+              "altText": "Themes"
+            },
+            "completionEvents": [
+              "onCommand:agent36.selectTheme"
+            ]
+          }
+        ]
       }
     ]
   },
