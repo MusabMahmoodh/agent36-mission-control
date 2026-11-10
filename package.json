@@ -195,6 +195,12 @@
         "title": "Open Get Started Walkthrough",
         "category": "Agent36",
         "icon": "$(book)"
+      },
+      {
+        "command": "agent36.menu",
+        "title": "Quick Menu",
+        "category": "Agent36",
+        "icon": "$(pulse)"
       }
     ],
     "menus": {

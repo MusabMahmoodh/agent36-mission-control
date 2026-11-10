@@ -526,3 +526,5 @@ body[data-mode="notifications"] #app { padding: 10px 10px 16px; }
 .nc-empty-orb { width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle, rgba(var(--a1), 0.5), transparent 70%); animation: breathe 2.6s ease-in-out infinite; }
 body[data-mode="notifications"] .note { grid-template-columns: 24px minmax(0, 1fr) auto 12px; gap: 8px; padding: 9px 8px; }
 body[data-mode="notifications"] .filters { flex-wrap: wrap; }
+.ntitle[data-act] { cursor: pointer; }
+.ntitle[data-act]:hover { color: var(--cyan); }

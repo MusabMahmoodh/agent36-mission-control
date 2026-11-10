@@ -4,7 +4,7 @@ import * as path from 'path';
 import type { DeployTarget, FileActivity, InboxAction, InboxItem, MissionState, WebviewMessage } from './shared/types';
 import { Inbox } from './inbox';
 import { CONFIG_FILE, DeployConfig, loadConfig, MCConfig, patchConfigFile, readConfigFile } from './config';
-import { errMsg, git, IGNORED_DIR, isInside } from './util';
+import { errMsg, git, IGNORED_DIR, isInside, run as run_ } from './util';
 import { changedFiles, getBranch, getRemote, getTopLevel, isRepo, Remote, worktrees } from './workspace/gitLocal';
 import { FileActivityTracker } from './workspace/activity';
 import { ArchGraph, buildArchitecture } from './workspace/architecture';
@@ -103,6 +103,7 @@ class Controller implements vscode.Disposable {
       this.openDashboard();
       setTimeout(() => void DashboardPanel.current?.panel.webview.postMessage({ type: 'focusCmd' }), 200);
     });
+    reg('agent36.menu', () => this.quickMenu());
     reg('agent36.openWalkthrough', () => vscode.commands.executeCommand('workbench.action.openWalkthrough', 'agent36.agent36-mission-control#agent36.start', false));
     reg('agent36.openNotifications', () => vscode.commands.executeCommand('agent36.notifications.focus'));
     reg('agent36.selectTheme', () => this.selectTheme());
@@ -124,7 +125,7 @@ class Controller implements vscode.Disposable {
     this.bell.command = 'agent36.openNotifications';
     this.bell.show();
 
-    this.status.command = 'agent36.openDashboard';
+    this.status.command = 'agent36.menu';
     this.status.text = '$(pulse) Mission Control';
     this.status.show();
 
@@ -732,9 +733,14 @@ class Controller implements vscode.Disposable {
     // columns: [dashboard | [agent (2/3) / terminal (1/3)]]
     await run('vscode.setEditorLayout', { orientation: 0, groups: [{ size: 0.55 }, { size: 0.45, groups: [{ size: 0.67 }, { size: 0.33 }] }] });
     this.openDashboard(false, vscode.ViewColumn.One);
+    const groupTwoBusy = vscode.window.tabGroups.all.some((g) => g.viewColumn === vscode.ViewColumn.Two && g.tabs.length > 0);
     if (this.state.claudeInstalled) {
       const hasClaudeTab = vscode.window.tabGroups.all.some((g) => g.viewColumn === vscode.ViewColumn.Two && g.tabs.some((t) => (t.input as any)?.viewType?.includes('claudeVSCodePanel')));
       if (!hasClaudeTab) await run('claude-vscode.editor.open', undefined, undefined, vscode.ViewColumn.Two);
+    } else if (!groupTwoBusy && this.root && (await run_('claude', ['--version'], this.root).then(() => true, () => false))) {
+      // no extension, but the CLI is installed: run it in the agent slot
+      const t = vscode.window.createTerminal({ name: 'claude · agent', cwd: this.root, iconPath: new vscode.ThemeIcon('hubot'), location: { viewColumn: vscode.ViewColumn.Two } });
+      t.sendText('claude');
     }
     const hasTerm = vscode.window.tabGroups.all.some((g) => g.viewColumn === vscode.ViewColumn.Three && g.tabs.some((t) => t.input instanceof vscode.TabInputTerminal));
     if (!hasTerm) {
@@ -848,6 +854,27 @@ class Controller implements vscode.Disposable {
       const i = actions.findIndex((a) => a.label === picked);
       if (i >= 0) void this.runInboxAction(item.id, i);
     });
+  }
+
+  /** Status-bar menu: every action one click away. */
+  private async quickMenu() {
+    const s = this.state;
+    const unread = this.inbox.unread;
+    const snoozed = Date.now() < s.snoozedUntil;
+    const items: (vscode.QuickPickItem & { cmd?: string })[] = [
+      { label: '$(dashboard) Open Mission Control', description: 'Ctrl+Alt+M', cmd: 'agent36.openDashboard' },
+      { label: `$(bell) Notifications`, description: unread ? `${unread} unread` : 'all read', cmd: 'agent36.openNotifications' },
+      { label: '$(sparkle) Ask an agent…', description: 'Ctrl+Alt+K', cmd: 'agent36.focusCommandBar' },
+      { label: '$(rocket) Launch an agent…', description: 'tab · terminal · worktree', cmd: 'agent36.newAgent' },
+      { label: s.agentMode ? '$(layout) Exit Agent Mode' : '$(layout) Enter Agent Mode', description: 'Ctrl+Alt+A', cmd: 'agent36.toggleAgentMode' },
+      { label: '', kind: vscode.QuickPickItemKind.Separator },
+      { label: '$(symbol-color) Select theme…', description: s.theme, cmd: 'agent36.selectTheme' },
+      { label: snoozed ? '$(bell) Resume notifications' : '$(bell-slash) Snooze notifications…', cmd: 'agent36.snooze' },
+      { label: '$(refresh) Refresh everything', cmd: 'agent36.refresh' },
+      { label: '$(book) Get started walkthrough', cmd: 'agent36.openWalkthrough' },
+    ];
+    const pick = await vscode.window.showQuickPick(items, { title: `Mission Control — ${s.workspace}`, placeHolder: 'What do you want to do?' });
+    if (pick?.cmd) await vscode.commands.executeCommand(pick.cmd);
   }
 
   // ─────────────────────────────────────────── themes & snooze

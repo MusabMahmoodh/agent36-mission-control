@@ -27,11 +27,16 @@ export function renderSetup(s: MissionState) {
   </div>`;
 }
 
+const primaryIdx = (i: InboxItem) => {
+  const p = i.actions.findIndex((a) => a.primary);
+  return p >= 0 ? p : i.actions.length ? 0 : -1;
+};
+
 export function noteHtml(i: InboxItem) {
   return `<div class="note ${i.severity} ${i.read ? 'read' : ''}">
     <span class="sev" title="${esc(i.source)}">${SRC_ICON[i.source] ?? '•'}</span>
     <div class="nbody" data-inbox-op="read" data-id="${esc(i.id)}">
-      <div class="ntitle">${esc(i.title)}</div>
+      <div class="ntitle" ${primaryIdx(i) >= 0 ? `data-act="${esc(i.id)}" data-idx="${primaryIdx(i)}" title="${esc(i.actions[primaryIdx(i)].label)}"` : ''}>${esc(i.title)}</div>
       ${i.detail ? `<div class="ndetail" title="${esc(i.detail)}">${esc(i.detail)}</div>` : ''}
       ${i.actions.length ? `<div class="nacts">${i.actions.map((a, k) => `<button class="btn xs ${a.primary ? 'primary' : ''}" data-act="${esc(i.id)}" data-idx="${k}">${a.kind === 'fix' ? '✦ ' : ''}${esc(a.label)}</button>`).join('')}</div>` : ''}
     </div>
