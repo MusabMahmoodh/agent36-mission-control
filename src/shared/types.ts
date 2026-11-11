@@ -367,6 +367,8 @@ export interface MissionState {
     worktreeTotal: number;
     hooksInstalled: boolean;
     hooksLive: boolean;
+    /** Claude sessions open in this project with nothing in them yet (hidden from the lists). */
+    emptyOpen?: number;
   };
   files: FileActivity[];
   arch: {

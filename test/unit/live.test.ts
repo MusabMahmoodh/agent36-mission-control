@@ -93,3 +93,27 @@ test('a live busy process is working even when the transcript has been quiet for
   assert.equal(w.snapshot().find((x) => x.id === 's2')?.status, 'working');
   delete process.env.CLAUDE_CONFIG_DIR;
 });
+
+test('sessions are scoped to the project: sibling folders and empty new chats are left out', async () => {
+  const home = tmp();
+  process.env.CLAUDE_CONFIG_DIR = home;
+  const root = path.join(home, 'repo');
+  const sibling = path.join(home, 'repo-other'); // encodes to "<repo>-other": same prefix, different project
+  const ts = new Date().toISOString();
+  const write = (cwd: string, id: string) => {
+    const dir = path.join(home, 'projects', encodeProjectDir(cwd));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${id}.jsonl`), JSON.stringify({ type: 'user', sessionId: id, timestamp: ts, cwd, message: { content: `work in ${id}` } }) + '\n');
+  };
+  write(root, 'mine');
+  write(path.join(root, 'pkg'), 'mine-sub');
+  write(sibling, 'theirs');
+  const w = new ClaudeWatcher(root, () => {});
+  w.setRoots([root]);
+  w.setLive([{ pid: process.pid, sessionId: 'empty-tab', cwd: root, status: 'idle' }]);
+  await w.poll();
+  const ids = w.snapshot().map((x) => x.id).sort();
+  assert.deepEqual(ids, ['mine', 'mine-sub']);
+  assert.equal(w.emptyOpen, 1, 'the empty open chat is counted, not listed');
+  delete process.env.CLAUDE_CONFIG_DIR;
+});

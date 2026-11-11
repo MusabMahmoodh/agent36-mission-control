@@ -706,7 +706,8 @@ function sessionsHtml(s: MissionState) {
     </div>`;
   };
   const group = (label: string, list: AgentSession[]) => (list.length ? `<div class="psess-g">${label} <span class="dim">· ${list.length}</span></div>${list.map(row).join('')}` : '');
-  return group('Running', running) + group('Recent', recent) || `<div class="empty sm">No sessions match “${esc(sessQ)}”.</div>`;
+  const empty = s.agents.emptyOpen ? `<div class="psess-note dim"><i class="codicon codicon-info"></i> ${s.agents.emptyOpen} empty Claude session${s.agents.emptyOpen === 1 ? '' : 's'} open (new chats with nothing in them) not shown. Each is a running process; close unused Claude tabs to free memory.</div>` : '';
+  return (group('Running', running) + group('Recent', recent) || `<div class="empty sm">No sessions match “${esc(sessQ)}”.</div>`) + empty;
 }
 
 function mcpHtml(s: MissionState) {

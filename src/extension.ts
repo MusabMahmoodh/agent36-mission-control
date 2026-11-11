@@ -217,7 +217,11 @@ class Controller implements vscode.Disposable {
     // loops
     this.every(2000, () => {
       // live Claude processes in this workspace or its worktrees
-      if (this.root) this.claude.setLive(liveProcesses([this.root, ...this.state.agents.worktrees.map((w) => w.path)]));
+      if (this.root) {
+        const roots = [this.root, ...this.state.agents.worktrees.map((w) => w.path)];
+        this.claude.setRoots(roots);
+        this.claude.setLive(liveProcesses(roots));
+      }
       return this.claude.poll();
     });
     this.every(1000, () => this.hookFeed.poll());
@@ -279,6 +283,7 @@ class Controller implements vscode.Disposable {
       this.fireTimer = undefined;
       this.state.updatedAt = new Date().toISOString();
       this.state.agents.sessions = this.claude.snapshot();
+      this.state.agents.emptyOpen = this.claude.emptyOpen;
       this.inbox.observeAgents(this.state.agents.sessions);
       this.state.inbox = this.inbox.items;
       this.updateStatusBar();
@@ -824,8 +829,13 @@ class Controller implements vscode.Disposable {
     this.openDashboard(false, vscode.ViewColumn.One);
     const groupTwoBusy = vscode.window.tabGroups.all.some((g) => g.viewColumn === vscode.ViewColumn.Two && g.tabs.length > 0);
     if (this.state.claudeInstalled) {
-      const hasClaudeTab = vscode.window.tabGroups.all.some((g) => g.viewColumn === vscode.ViewColumn.Two && g.tabs.some((t) => (t.input as any)?.viewType?.includes('claudeVSCodePanel')));
-      if (!hasClaudeTab) await run('claude-vscode.editor.open', undefined, undefined, vscode.ViewColumn.Two);
+      const isClaude = (t: vscode.Tab) => String((t.input as any)?.viewType ?? '').includes('claudeVSCodePanel');
+      const anyClaudeTab = vscode.window.tabGroups.all.some((g) => g.tabs.some(isClaude));
+      if (!anyClaudeTab) {
+        // never spawn a new (empty) session if this project already has one: reopen the most recent
+        const latest = this.state.agents.sessions.find((x) => x.alive) ?? this.state.agents.sessions.find((x) => x.status !== 'done');
+        await run('claude-vscode.editor.open', latest?.id, undefined, vscode.ViewColumn.Two);
+      }
     } else if (!groupTwoBusy && this.root && (await run_('claude', ['--version'], this.root).then(() => true, () => false))) {
       // no extension, but the CLI is installed: run it in the agent slot
       const t = vscode.window.createTerminal({ name: 'claude · agent', cwd: this.root, iconPath: new vscode.ThemeIcon('hubot'), location: { viewColumn: vscode.ViewColumn.Two } });

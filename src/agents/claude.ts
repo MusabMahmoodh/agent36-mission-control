@@ -4,6 +4,7 @@ import * as path from 'path';
 import type { AgentEvent, AgentSession, AgentTodo } from '../shared/types';
 import { relTo } from '../util';
 import type { LiveProc } from './live';
+import { within } from './live';
 
 /**
  * Watches Claude Code session transcripts (~/.claude/projects/<encoded-cwd>/*.jsonl).
@@ -78,6 +79,10 @@ export class ClaudeWatcher {
   private partial = new Map<string, string>();
   private base = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
   private polling = false;
+  /** The workspace and its worktrees: sessions must have their cwd inside one of these. */
+  private roots: string[] = [];
+  /** Open Claude sessions with nothing in them yet (new chats), hidden from the lists. */
+  emptyOpen = 0;
   private extra = new Set<string>();
   private located = new Set<string>();
   private taskIds = new Map<string, string>();
@@ -92,7 +97,7 @@ export class ClaudeWatcher {
     try {
       return fs
         .readdirSync(this.base, { withFileTypes: true })
-        .filter((d) => d.isDirectory() && d.name.toLowerCase().startsWith(prefix))
+        .filter((d) => d.isDirectory() && (d.name.toLowerCase() === prefix || d.name.toLowerCase().startsWith(prefix + '-')))
         .map((d) => path.join(this.base, d.name));
     } catch {
       return [];
@@ -310,6 +315,10 @@ export class ClaudeWatcher {
   }
 
   /** Live Claude Code processes for this workspace (see live.ts). Unknown sessions get their transcript tracked. */
+  setRoots(roots: string[]) {
+    this.roots = roots;
+  }
+
   setLive(procs: LiveProc[]) {
     const ids = new Set(procs.map((p) => p.sessionId));
     for (const s of this.sessions.values()) if (s.proc && !ids.has(s.id)) s.proc = undefined;
@@ -392,11 +401,20 @@ export class ClaudeWatcher {
 
   snapshot(): AgentSession[] {
     const now = Date.now();
-    const list = [...this.sessions.values()].filter((s) => s.proc || (s.lastRecordAt > 0 && (s.events.length || s.lastPrompt || s.waitingAt)));
+    const roots = this.roots.length ? this.roots : this.root ? [this.root] : [];
+    // only this project's sessions: a prefix-matched folder can belong to a sibling ("jaseci" vs "jaseci-client")
+    const inProject = (s: Internal) => !s.cwd || !roots.length || roots.some((r) => within(s.cwd!, r));
+    const hasContent = (s: Internal) => s.lastRecordAt > 0 && (s.events.length > 0 || !!s.lastPrompt || !!s.waitingAt);
+    const all = [...this.sessions.values()].filter(inProject);
+    // open but never used (a new chat tab): not worth a robot or a row
+    this.emptyOpen = all.filter((s) => s.proc && !hasContent(s)).length;
+    const list = all.filter((s) => hasContent(s));
     for (const s of list) {
       const age = now - s.lastRecordAt;
       for (const [id, b] of s.bg) if ((b.until && now > b.until + 60_000) || now - b.t > 12 * 3600_000) s.bg.delete(id); // timed out / never heard back
       if (s.proc && (!s.title || s.title === 'Claude session') && s.proc.name) s.title = s.proc.name;
+      // untitled sessions read better by what they were asked to do
+      if ((!s.title || s.title === 'Claude session' || /^[a-z0-9]+-\d+$/i.test(s.title)) && s.lastPrompt) s.title = s.lastPrompt.replace(/\s+/g, ' ').slice(0, 70);
       if (s.proc && s.lastRecordAt === 0) s.lastActivity = new Date(s.proc.statusAt ?? s.proc.startedAt ?? now).toISOString();
       if (s.waitingAt) {
         s.status = 'waiting';
