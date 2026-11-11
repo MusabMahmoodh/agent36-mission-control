@@ -38,9 +38,54 @@ function summarizeChecks(runs: any[]): { ci: Health; summary: string } {
   return { ci: 'ok', summary: `${ok} passed` };
 }
 
+const loginCache = new Map<string, string>();
+async function viewer(token: string): Promise<string | undefined> {
+  if (loginCache.has(token)) return loginCache.get(token);
+  try {
+    const u: any = await http(`${API}/user`, headers(token));
+    if (u?.login) loginCache.set(token, u.login);
+    return u?.login;
+  } catch {
+    return undefined;
+  }
+}
+
+const parentCache = new Map<string, string>();
+/** The repository PRs are opened against: a fork's parent, else the repo itself, by its current (canonical) name. */
+export async function githubParent(token: string, repo: string): Promise<string> {
+  if (parentCache.has(repo)) return parentCache.get(repo)!;
+  let out = repo;
+  try {
+    const r: any = await http(`${API}/repos/${repo}`, headers(token));
+    // a fork resolves to its parent; any repo resolves to its current name (renamed repos redirect, but search does not)
+    if (r?.fork && r.parent?.full_name) out = r.parent.full_name;
+    else if (r?.full_name) out = r.full_name;
+  } catch {
+    /* keep */
+  }
+  parentCache.set(repo, out);
+  return out;
+}
+
+/**
+ * Open PRs. On your own repository: all of them. On a repository you don't own (an upstream
+ * project with many contributors): yours and the ones waiting for your review, like GitHub's filters.
+ */
 export async function githubPRs(token: string, repo: string): Promise<PullRequest[]> {
   const h = headers(token);
-  const prs: any[] = await http(`${API}/repos/${repo}/pulls?state=open&per_page=15&sort=updated&direction=desc`, h);
+  const me = await viewer(token);
+  const owner = repo.split('/')[0];
+  let prs: any[];
+  if (me && owner.toLowerCase() !== me.toLowerCase()) {
+    const q = (extra: string) => http<any>(`${API}/search/issues?q=${encodeURIComponent(`repo:${repo} is:pr is:open ${extra}`)}&sort=updated&order=desc&per_page=15`, h).then((r) => r.items ?? [], () => []);
+    const [mine, review] = await Promise.all([q(`author:${me}`), q(`review-requested:${me}`)]);
+    const seen = new Set<number>();
+    const items = [...mine, ...review].filter((i: any) => !seen.has(i.number) && seen.add(i.number)).slice(0, 12);
+    // search results lack the head commit: fetch each PR
+    prs = (await mapLimit(items, 4, (i: any) => http<any>(`${API}/repos/${repo}/pulls/${i.number}`, h).catch(() => undefined))).filter(Boolean) as any[];
+  } else {
+    prs = await http(`${API}/repos/${repo}/pulls?state=open&per_page=15&sort=updated&direction=desc`, h);
+  }
   return mapLimit(prs.slice(0, 12), 4, async (p): Promise<PullRequest> => {
     const [checks, reviews] = await Promise.all([
       http<any>(`${API}/repos/${repo}/commits/${p.head.sha}/check-runs?per_page=60`, h).catch(() => ({ check_runs: [] })),

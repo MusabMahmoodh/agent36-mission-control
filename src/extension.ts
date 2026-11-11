@@ -19,7 +19,7 @@ import { readClaudeJson, UsageScanner } from './agents/usage';
 import { readMcp } from './agents/mcp';
 import { HookFeed, hooksInstalled, installHooks } from './agents/hooks';
 import { AGENT_TERMINAL_RE, agentTools, allowedCommands } from './agents/registry';
-import { githubActions, githubPRs, githubToken } from './providers/github';
+import { githubActions, githubParent, githubPRs, githubToken } from './providers/github';
 import { gitlabMRs, gitlabPipelines, gitlabValidate } from './providers/gitlab';
 import { TOKEN_PROVIDERS } from './providers/deploy';
 import { DashboardPanel, SideViewProvider } from './ui/webviews';
@@ -527,7 +527,13 @@ class Controller implements vscode.Disposable {
         g.needsAuth = !token;
         g.connected = !!token;
         if (token) {
-          g.prs = await githubPRs(token, this.remote.path);
+          // a fork's PRs live in its parent repository
+          const repo = await githubParent(token, this.remote.path);
+          if (repo !== this.remote.path) {
+            g.repo = repo;
+            g.repoUrl = `https://github.com/${repo}`;
+          }
+          g.prs = await githubPRs(token, repo);
           this.inbox.observePRs(g.prs, 'github');
         }
       } else {

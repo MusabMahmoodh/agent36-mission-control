@@ -30,7 +30,8 @@ export async function isRepo(cwd: string): Promise<boolean> {
 export async function getRemote(cwd: string): Promise<Remote | undefined> {
   try {
     const remotes = (await git(cwd, 'remote')).split(/\r?\n/).filter(Boolean);
-    const name = remotes.includes('origin') ? 'origin' : remotes[0];
+    // in a fork workflow `origin` is your fork and `upstream` the real project: PRs and CI live upstream
+    const name = remotes.includes('upstream') ? 'upstream' : remotes.includes('origin') ? 'origin' : remotes[0];
     if (!name) return undefined;
     return parseRemote(await git(cwd, 'remote', 'get-url', name));
   } catch {
