@@ -127,6 +127,16 @@ export async function githubPRs(token: string, repo: string): Promise<PullReques
   });
 }
 
+/** Runs of one workflow (by name or file name), newest first. */
+export async function githubWorkflowRuns(token: string, repo: string, workflow: string, branch?: string): Promise<any[]> {
+  const h = headers(token);
+  const wf: any = await http(`${API}/repos/${repo}/actions/workflows?per_page=100`, h);
+  const w = (wf.workflows || []).find((x: any) => x.name === workflow || String(x.path).endsWith(`/${workflow}`));
+  if (!w) throw new Error(`Workflow "${workflow}" not found on GitHub`);
+  const runs: any = await http(`${API}/repos/${repo}/actions/workflows/${w.id}/runs?per_page=10${branch ? `&branch=${encodeURIComponent(branch)}` : ''}`, h);
+  return runs.workflow_runs || [];
+}
+
 export async function githubActions(token: string, repo: string): Promise<Deployment[]> {
   const j: any = await http(`${API}/repos/${repo}/actions/runs?per_page=12`, headers(token));
   return (j.workflow_runs || []).map((r: any): Deployment => {

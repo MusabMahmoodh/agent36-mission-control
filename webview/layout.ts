@@ -13,7 +13,7 @@ type Col = 'L' | 'C' | 'R';
 export const WIDGETS: { id: string; label: string; icon: string; col: Col; hidden?: boolean }[] = [
   { id: 'd-sys', label: 'System', icon: 'pulse', col: 'L' },
   { id: 'd-git', label: 'Git', icon: 'source-control', col: 'L' },
-  { id: 'd-deploys', label: 'Deployments', icon: 'rocket', col: 'L' },
+  { id: 'd-deploys', label: 'Services', icon: 'server-process', col: 'L' },
   { id: 'rail', label: 'Notifications', icon: 'bell', col: 'L' },
   { id: 'd-todo', label: 'Todo', icon: 'checklist', col: 'L', hidden: true },
   { id: 'hero', label: 'Agents', icon: 'robot', col: 'C' },

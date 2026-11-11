@@ -10,6 +10,7 @@ import { breakPopover, syncBreak } from './breakfx';
 import { closePop, deckShell, openPop, renderDeck, renderPop, renderSessionsCard, setSessionQuery, tickClocks, tickRotation, touchGit } from './widgets/deck';
 import { syncNative } from './native';
 import { connectAct, connectInput, onConnectReply, startConnect } from './connect';
+import { saveServices, serviceRemove, serviceSave, servicePick, startServiceEdit } from './widgets/services';
 import { chime, hiddenSound, observeAgents, setCelebrateRedraw } from './celebrate';
 import { focusedWidget, isCodeFull, setCodeFull, setFocus, toggleFocus } from './codefocus';
 import { isEditing, resetLayout, syncLayout, toggleEdit, toggleWidget } from './layout';
@@ -324,7 +325,7 @@ const toggleHelp = (show?: boolean) => document.getElementById('help')?.classLis
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement | SVGElement>(
-    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-connect],[data-cn],[data-sound],[data-focus],[data-disk-rescan],[data-w-toggle],[data-layout-edit],[data-layout-reset],[data-pv],[data-pv-reload],[data-pv-auto],[data-pv-ext],[data-pv-exit],[data-pv-dev],[data-pv-go],[data-pv-scan]',
+    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-connect],[data-cn],[data-svc-edit],[data-svc-check],[data-svc-save],[data-svc-remove],[data-sound],[data-focus],[data-disk-rescan],[data-w-toggle],[data-layout-edit],[data-layout-reset],[data-pv],[data-pv-reload],[data-pv-auto],[data-pv-ext],[data-pv-exit],[data-pv-dev],[data-pv-go],[data-pv-scan]',
   );
   // clicks outside a dropdown / popover close it
   const pop = document.getElementById('npop');
@@ -340,6 +341,30 @@ document.addEventListener('click', (e) => {
   if (d.cmd) post({ type: 'run', command: d.cmd, args: JSON.parse(d.args || '[]') });
   else if (d.url) post({ type: 'openUrl', url: d.url });
   else if (d.file) post({ type: 'openFile', path: d.file }); // native VS Code editor
+  else if (d.svcEdit !== undefined) {
+    if (S) {
+      startServiceEdit(d.svcEdit, S);
+      openPop('svc', el as HTMLElement, S, true);
+    }
+  }
+  else if (d.svcCheck) post({ type: 'services', op: 'check' });
+  else if (d.svcSave && S) {
+    const r = serviceSave(d.svcSave, S);
+    const err = document.getElementById('sv-err');
+    if (r.error) {
+      if (err) {
+        err.textContent = r.error;
+        err.hidden = false;
+      }
+    } else {
+      saveServices(r.services!);
+      closePop();
+    }
+  }
+  else if (d.svcRemove !== undefined && S) {
+    saveServices(serviceRemove(Number(d.svcRemove), S));
+    closePop();
+  }
   else if (d.connect !== undefined) {
     // step-by-step "Connect Netlify / Vercel / Render" popup
     startConnect(d.connect || undefined);
@@ -510,6 +535,10 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   const t = e.target as HTMLElement;
+  if ((t as HTMLInputElement).dataset?.svcPick !== undefined) {
+    servicePick(Number((t as HTMLInputElement).dataset.svcPick), (t as HTMLInputElement).checked);
+    return;
+  }
   if (t.id === 'git-view') {
     touchGit((t as HTMLSelectElement).value);
     render();

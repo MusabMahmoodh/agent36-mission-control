@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { BreakFx, BreakState, DirListing, TodoItem } from './shared/types';
+import type { BreakFx, BreakState, DirListing, Health, ServiceConfig, ServiceState, TodoItem } from './shared/types';
 import { dirKey } from './shared/types';
 import type { DeployTarget, FileActivity, InboxAction, InboxItem, MissionState, WebviewMessage } from './shared/types';
 import { Inbox } from './inbox';
@@ -15,11 +15,12 @@ import { liveProcesses } from './agents/live';
 import { FileMetrics } from './workspace/insights';
 import { SystemMonitor } from './workspace/system';
 import { scanDevServers } from './workspace/devservers';
+import { detectServices, ServiceMonitor, serviceId } from './workspace/services';
 import { readClaudeJson, UsageScanner } from './agents/usage';
 import { readMcp } from './agents/mcp';
 import { HookFeed, hooksInstalled, installHooks } from './agents/hooks';
 import { AGENT_TERMINAL_RE, agentTools, allowedCommands } from './agents/registry';
-import { githubActions, githubParent, githubPRs, githubToken } from './providers/github';
+import { githubActions, githubParent, githubPRs, githubToken, githubWorkflowRuns } from './providers/github';
 import { gitlabMRs, gitlabPipelines, gitlabValidate } from './providers/gitlab';
 import { TOKEN_PROVIDERS } from './providers/deploy';
 import { DashboardPanel, SideViewProvider } from './ui/webviews';
@@ -61,6 +62,8 @@ class Controller implements vscode.Disposable {
   private fileIndex = new Map<string, { dirs: Map<string, number>; files: string[] }>();
   private notifView?: SideViewProvider;
   private usage = new UsageScanner();
+  private svcMon?: ServiceMonitor;
+  private svcDeploy = new Map<string, NonNullable<ServiceState['deploy']>>();
   private metrics?: FileMetrics;
   private sys = new SystemMonitor(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
   private dirLines = new Map<string, number>();
@@ -231,6 +234,7 @@ class Controller implements vscode.Disposable {
     this.every(10000, () => this.refreshLocal());
     this.every(30000, () => this.refreshUsage());
     this.every(5000, () => this.sampleSystem());
+    this.every(5000, () => this.tickServices());
     this.every(5 * 60_000, () => {
       const mu = process.memoryUsage();
       this.log(`memory: rss ${Math.round(mu.rss / 1048576)} MB, heap ${Math.round(mu.heapUsed / 1048576)} MB`);
@@ -617,6 +621,7 @@ class Controller implements vscode.Disposable {
       }),
     );
     this.state.deploysLoaded = true;
+    await this.refreshServiceDeploys();
     this.inbox.observeDeploys(this.state.deploys);
   }
 
@@ -650,6 +655,125 @@ class Controller implements vscode.Disposable {
     }
     if (this.root && pick.id !== 'gitlab') patchConfigFile(this.root, (j) => (j.git = { ...(j.git || {}), provider: pick.id }));
     this.reloadConfig();
+  }
+
+  // ─────────────────────────────────────────── services
+  /** Health checks / custom commands that are due; publishes state when something changed. */
+  private async tickServices(force = false) {
+    if (!this.root) return;
+    this.svcMon ??= new ServiceMonitor(this.root, () => vscode.workspace.isTrusted, (id, kind, prev, r) => {
+      const svc = this.cfg.services.find((c, i) => serviceId(c, i) === id);
+      if (!svc || prev === undefined) return; // first result: nothing changed yet
+      const what = kind === 'health' ? svc.health?.url : svc.check?.command;
+      if (r.state === 'down')
+        this.inbox.push({ id: `svc:${id}:${kind}`, severity: 'error', source: 'deploy', title: `${svc.name} is down`, detail: `${r.note ?? 'check failed'} · ${what}`, actions: [
+          ...(svc.health?.url ? [{ label: 'Open', kind: 'url' as const, value: svc.health.url }] : []),
+          { label: 'Fix with agent', kind: 'fix' as const, prompt: `The service "${svc.name}" is failing its ${kind === 'health' ? 'health check' : 'custom check'} (${what}): ${r.note ?? 'no detail'}. Find out why and fix it. Check recent deploys and logs first.`, primary: true },
+        ] });
+      else this.inbox.push({ id: `svc:${id}:${kind}:up`, severity: 'success', source: 'deploy', title: `${svc.name} recovered`, detail: `${r.ms ?? '?'} ms · ${what}`, actions: [] });
+    });
+    await this.svcMon.tick(this.cfg.services, force);
+    this.publishServices();
+  }
+
+  private publishServices() {
+    const list: ServiceState[] = this.cfg.services.map((c, i) => {
+      const id = serviceId(c, i);
+      return { id, index: i, name: c.name, config: c, ...this.svcMon?.get(id), deploy: this.svcDeploy.get(id) };
+    });
+    this.svcMon?.prune(list.map((x) => x.id));
+    const proposed = list.length || !this.root ? undefined : detectServices(this.root);
+    const next = JSON.stringify([list, proposed, vscode.workspace.isTrusted]);
+    if (next === this.lastServices) return;
+    this.lastServices = next;
+    this.state.services = list;
+    this.state.servicesProposed = proposed;
+    this.state.trusted = vscode.workspace.isTrusted;
+    this.fire();
+  }
+  private lastServices = '';
+
+  /** "Ships with": the latest run of the service's workflow / platform deploy, and how far live is behind its branch. */
+  private async refreshServiceDeploys() {
+    if (!this.root) return;
+    const out = new Map<string, NonNullable<ServiceState['deploy']>>();
+    await Promise.all(
+      this.cfg.services.map(async (c, i) => {
+        const d = c.deploy;
+        if (!d) return;
+        const id = serviceId(c, i);
+        const prev = this.svcDeploy.get(id);
+        try {
+          if (d.type === 'github-workflow') {
+            const token = await githubToken(false);
+            if (!token || !this.remote) throw new Error(token ? 'No GitHub remote' : 'Sign in to GitHub');
+            const repo = await githubParent(token, this.remote.path).catch(() => this.remote!.path);
+            const runs = await githubWorkflowRuns(token, repo, d.workflow ?? c.name, d.branch);
+            const r = runs[0];
+            if (!r) return out.set(id, { state: 'unknown', label: 'no runs yet' });
+            const ok = runs.find((x: any) => x.conclusion === 'success');
+            let behind: number | undefined;
+            if (ok?.head_sha) {
+              const branch = d.branch ?? r.head_branch ?? 'main';
+              behind = await git(this.root!, 'rev-list', '--count', `${ok.head_sha}..origin/${branch}`).then((x) => Number(x.trim()), () => undefined);
+            }
+            const state: Health = r.status !== 'completed' ? 'running' : r.conclusion === 'success' ? 'ok' : r.conclusion === 'cancelled' || r.conclusion === 'skipped' ? 'idle' : 'fail';
+            out.set(id, { state, label: r.status === 'completed' ? r.conclusion : r.status, at: r.created_at, url: r.html_url, sha: r.head_sha?.slice(0, 7), branch: r.head_branch, behind });
+          } else if (d.type === 'gitlab-pipeline') {
+            const token = await this.ctx.secrets.get(SECRET('gitlab'));
+            if (!token || !this.remote) throw new Error('Connect GitLab');
+            const p = (await gitlabPipelines(this.cfg.git.host, token, this.remote.path))[0];
+            if (p) out.set(id, { state: p.status, label: p.statusText, at: p.createdAt, url: p.inspectUrl ?? p.url, sha: p.commit, branch: p.env });
+          } else {
+            const tp = TOKEN_PROVIDERS[d.type];
+            const token = tp && (await this.ctx.secrets.get(SECRET(tp.id)));
+            if (!tp || !token) throw new Error(`Connect ${tp?.name ?? d.type}`);
+            const all = await tp.deployments(token, d.project, d.team);
+            const p = all.find((x) => x.isProduction) ?? all[0];
+            if (p) out.set(id, { state: p.status, label: p.statusText, at: p.createdAt, url: p.inspectUrl ?? p.url, sha: p.commit });
+          }
+        } catch (e) {
+          out.set(id, { state: 'unknown', label: 'not connected', error: errMsg(e) });
+        }
+        const now = out.get(id);
+        if (now && prev && prev.state !== 'fail' && now.state === 'fail' && now.at !== prev.at)
+          this.inbox.push({ id: `svc:${id}:deploy:${now.at}`, severity: 'error', source: 'deploy', title: `Deploy failed: ${c.name}`, detail: `${d.workflow ?? d.type} · ${now.branch ?? ''} ${now.sha ?? ''}`, actions: [
+            ...(now.url ? [{ label: 'Open log', kind: 'url' as const, value: now.url }] : []),
+            { label: 'Fix with agent', kind: 'fix' as const, prompt: `The deploy of "${c.name}" failed (${d.workflow ?? d.type}, ${now.url ?? ''}). Read the log, find the cause and fix it.`, primary: true },
+          ] });
+      }),
+    );
+    this.svcDeploy = out;
+    this.publishServices();
+  }
+
+  private async servicesMessage(m: Extract<WebviewMessage, { type: 'services' }>) {
+    if (!this.root) return;
+    if (m.op === 'save') {
+      const clean = m.services
+        .filter((x) => x.name?.trim())
+        .map((x): ServiceConfig => {
+          const o: ServiceConfig = { name: x.name.trim() };
+          if (x.deploy?.type) o.deploy = Object.fromEntries(Object.entries(x.deploy).filter(([, v]) => v !== undefined && v !== '')) as ServiceConfig['deploy'];
+          if (x.health?.url?.trim()) o.health = { url: x.health.url.trim(), ...(x.health.expect && x.health.expect !== 200 ? { expect: x.health.expect } : {}), ...(x.health.contains ? { contains: x.health.contains } : {}), ...(x.health.every && x.health.every !== 60 ? { every: x.health.every } : {}), ...(x.health.headers ? { headers: x.health.headers } : {}) };
+          if (x.check?.command?.trim()) o.check = { command: x.check.command.trim(), ...(x.check.every && x.check.every !== 300 ? { every: x.check.every } : {}) };
+          if (x.links?.length) o.links = x.links.filter((l) => l.label && /^https?:\/\//.test(l.url));
+          return o;
+        });
+      patchConfigFile(this.root, (j) => {
+        j.services = clean;
+      });
+      this.reloadConfig();
+      this.lastServices = '';
+      await this.tickServices(true);
+      void this.refreshServiceDeploys();
+    } else if (m.op === 'check') {
+      await this.tickServices(true);
+      void this.refreshServiceDeploys();
+    } else {
+      this.lastServices = '';
+      this.publishServices();
+    }
   }
 
   /** Token verified in the connect popup, kept until the user picks a site (never sent back to the webview). */
@@ -1462,6 +1586,9 @@ class Controller implements vscode.Disposable {
         this.state.deckLayout = m.layout;
         void this.ctx.globalState.update('agent36.deckLayout', m.layout ?? undefined);
         this.fire();
+        return;
+      case 'services':
+        void this.servicesMessage(m);
         return;
       case 'deployConnect':
         void this.deployConnect(m).then(reply, (e) => reply({ type: 'deployConnect', op: m.op, provider: m.provider, ok: false, error: errMsg(e) }));

@@ -11,7 +11,10 @@ export interface DeployConfig {
   label?: string;
 }
 
+import type { ServiceConfig } from './shared/types';
+
 export interface MCConfig {
+  services: ServiceConfig[];
   git: { provider: 'auto' | 'github' | 'gitlab' | 'none'; host: string };
   deploy: DeployConfig[];
   layout: string[];
@@ -34,6 +37,7 @@ export function loadConfig(root: string | undefined): MCConfig {
   const cfg: MCConfig = {
     git: { provider: c.get('git.provider', 'auto'), host: c.get('gitlab.host', 'https://gitlab.com') },
     deploy: c.get<DeployConfig[]>('deploy', []),
+    services: [],
     layout: c.get<string[]>('layout', DEFAULT_LAYOUT),
     refreshSeconds: Math.max(20, c.get<number>('refreshSeconds', 60)),
     openOnStartup: c.get<boolean>('openOnStartup', true),
@@ -42,6 +46,7 @@ export function loadConfig(root: string | undefined): MCConfig {
   if (j) {
     if (j.git && typeof j.git === 'object') cfg.git = { ...cfg.git, ...j.git };
     if (Array.isArray(j.deploy)) cfg.deploy = j.deploy;
+    if (Array.isArray(j.services)) cfg.services = j.services.filter((x: any) => x && typeof x.name === 'string');
     if (Array.isArray(j.layout)) cfg.layout = j.layout;
     if (typeof j.refreshSeconds === 'number') cfg.refreshSeconds = Math.max(20, j.refreshSeconds);
   }

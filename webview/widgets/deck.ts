@@ -3,6 +3,7 @@ import { agoEl, cmd, esc, fileLink, invalidate, setHtml, shortPath, ui } from '.
 import { renderSetup } from './inbox';
 import { celebration } from '../celebrate';
 import { afterConnectRender, connectBody, connectHead } from '../connect';
+import { serviceEditBody, serviceEditLive, serviceEditTitle, servicesCardHtml } from './services';
 
 /**
  * The full dashboard ("deck"): three columns.
@@ -27,7 +28,7 @@ export function deckShell(codeCard: string) {
     <aside class="colL">
       ${card('d-sys', '<i class="codicon codicon-pulse"></i>', 'System')}
       ${card('d-git', '<i class="codicon codicon-source-control"></i>', 'Git')}
-      ${card('d-deploys', '<i class="codicon codicon-rocket"></i>', 'Deployments')}
+      ${card('d-deploys', '<i class="codicon codicon-server-process"></i>', 'Services')}
       ${card('rail', '<i class="codicon codicon-bell"></i>', 'Notifications', '', 'bell-card')}
       ${card('d-todo', '<i class="codicon codicon-checklist"></i>', 'Todo')}
     </aside>
@@ -274,6 +275,19 @@ function prListHtml(s: MissionState) {
 }
 
 function renderDeploysMini(s: MissionState) {
+  // configured services replace the platform list; detected ones are offered above it
+  const svc = servicesCardHtml(s);
+  if (svc !== null && s.services?.length) {
+    const down = s.services.filter((v) => v.health?.state === 'down' || v.check?.state === 'down').length;
+    const failed = s.services.filter((v) => v.deploy?.state === 'fail').length;
+    setHtml(
+      'h-d-deploys',
+      `${down ? `<span class="spill bad">${down} down</span>` : failed ? '<span class="spill bad">deploy failed</span>' : '<span class="spill ok">● all up</span>'}<button class="btn xs icon" data-svc-edit="new" title="Add a service (any URL, pipeline or command)"><i class="codicon codicon-add"></i></button>`,
+    );
+    setHtml('b-d-deploys', svc);
+    return;
+  }
+  const svcPrefix = svc ?? '';
   const latest: [string, Deployment, string | undefined][] = [];
   for (const t of s.deploys) {
     const prod = t.deployments.find((d) => d.isProduction);
@@ -292,7 +306,7 @@ function renderDeploysMini(s: MissionState) {
     ? `<div class="dep-suggest"><span>This repo has <code>${esc(s.deploySuggest.file)}</code>.</span><button class="btn xs primary" data-connect="${esc(s.deploySuggest.id)}">Connect ${esc(s.deploySuggest.name)}</button></div>`
     : '';
   if (!s.deploys.length) {
-    setHtml('b-d-deploys', suggest || `<div class="empty sm"><button class="btn primary" data-connect="">Connect Netlify / Vercel / Render</button></div>`);
+    setHtml('b-d-deploys', svcPrefix + suggest || `<div class="empty sm"><button class="btn primary" data-connect="">Connect Netlify / Vercel / Render</button></div>`);
     return;
   }
   // targets that have nothing to list say why (still checking, no runs yet), instead of an empty card
@@ -302,6 +316,7 @@ function renderDeploysMini(s: MissionState) {
     .join('');
   setHtml(
     'b-d-deploys',
+    svcPrefix +
     errs.map((t) => `<div class="err">⚠ ${esc(t.label)}: ${esc(t.error)}</div>`).join('') +
       quiet +
       latest
@@ -689,7 +704,7 @@ export function openPop(kind: string, anchor: HTMLElement, s: MissionState, keep
   invalidatePop();
   renderPop(s);
   const r = anchor.getBoundingClientRect();
-  const w = Math.min(kind === 'mcp' || kind === 'connect' ? 500 : 420, window.innerWidth - 24);
+  const w = Math.min(kind === 'mcp' || kind === 'connect' || kind === 'svc' ? 520 : 420, window.innerWidth - 24);
   pop.style.width = `${w}px`;
   pop.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2))}px`;
   // fit the viewport: below the anchor when there is room, otherwise above it, never clipped
@@ -818,8 +833,10 @@ export function renderPop(s: MissionState) {
           ? '<i class="codicon codicon-layout-sidebar-right"></i><b>Open an agent</b><span class="dim tiny-h">opens beside the dashboard</span>'
           : popKind === 'connect'
             ? connectHead()
+            : popKind === 'svc'
+              ? `<i class="codicon codicon-server-process"></i><b>${esc(serviceEditTitle())}</b>`
             : '<i class="codicon codicon-plug"></i><b>MCP servers</b>';
-  const body = popKind === 'usage' ? usageHtml(s.usage) : popKind === 'sessions' ? sessionsHtml(s) : popKind === 'tools' ? toolsHtml(s) : popKind === 'connect' ? connectBody(s) : mcpHtml(s);
+  const body = popKind === 'usage' ? usageHtml(s.usage) : popKind === 'sessions' ? sessionsHtml(s) : popKind === 'tools' ? toolsHtml(s) : popKind === 'connect' ? connectBody(s) : popKind === 'svc' ? serviceEditBody(s) : mcpHtml(s);
   const h = document.getElementById('dpop-head');
   const b = document.getElementById('dpop-body');
   if (h && head !== lastHead) {
@@ -838,6 +855,7 @@ export function renderPop(s: MissionState) {
     b.innerHTML = body;
     if (popKind === 'connect') afterConnectRender();
   }
+  if (popKind === 'svc') serviceEditLive(s);
 }
 
 // ─────────────────────────────────────────── system
@@ -926,7 +944,7 @@ export function renderDeck(s: MissionState, dirty: ReadonlySet<string> | null = 
   const need = (...keys: string[]) => !dirty || keys.some((k) => dirty.has(k));
   if (need('git', 'files')) renderGit(s);
   if (need('system')) renderSystem(s);
-  if (need('deploys', 'deploySuggest', 'deploysLoaded')) renderDeploysMini(s);
+  if (need('deploys', 'deploySuggest', 'deploysLoaded', 'services', 'servicesProposed', 'trusted')) renderDeploysMini(s);
   if (need('inbox', 'snoozedUntil', 'git', 'deploys', 'claudeInstalled', 'agents', 'triedAgentMode')) renderNotifsMini(s);
   if (need('todos')) renderTodo(s);
   if (need('agents')) renderStage(s);

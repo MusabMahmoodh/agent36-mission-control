@@ -141,6 +141,38 @@ export interface McpState {
   active: number;
 }
 
+/** A service: what ships it, where it lives, and an optional custom check (.mission-control.json "services"). */
+export interface ServiceConfig {
+  name: string;
+  deploy?: { type: 'github-workflow' | 'gitlab-pipeline' | 'netlify' | 'vercel' | 'render'; workflow?: string; branch?: string; project?: string; team?: string };
+  health?: { url: string; expect?: number; contains?: string; every?: number; headers?: Record<string, string> };
+  check?: { command: string; every?: number };
+  links?: { label: string; url: string }[];
+}
+
+export interface ServiceProbe {
+  state: 'up' | 'down';
+  code?: number;
+  ms?: number;
+  note?: string;
+  checkedAt: number;
+  /** when the current state started */
+  since: number;
+  /** response times (ms), -1 = down; oldest first */
+  history: number[];
+  uptime: number;
+}
+
+export interface ServiceState {
+  id: string;
+  index: number;
+  name: string;
+  config: ServiceConfig;
+  health?: ServiceProbe;
+  check?: ServiceProbe;
+  deploy?: { state: Health; label: string; at?: string; url?: string; sha?: string; branch?: string; behind?: number; error?: string };
+}
+
 /** Widget order per column and hidden widgets. */
 export interface DeckLayout {
   cols: Record<'L' | 'C' | 'R', string[]>;
@@ -372,6 +404,12 @@ export interface MissionState {
   deployAuth?: Record<string, { saved: boolean; cli: boolean }>;
   /** False until the first deployment refresh has finished. */
   deploysLoaded?: boolean;
+  /** Configured services with their live state. */
+  services?: ServiceState[];
+  /** Services detected in the repo, offered when none are configured yet. */
+  servicesProposed?: (ServiceConfig & { why: string[] })[];
+  /** Custom check commands only run in trusted workspaces. */
+  trusted?: boolean;
   agents: {
     sessions: AgentSession[];
     tools: AgentTool[];
@@ -417,6 +455,9 @@ export type WebviewMessage =
   | { type: 'setting'; key: 'sound'; value: boolean }
   | { type: 'deckLayout'; layout: DeckLayout | null }
   | { type: 'previewScan' }
+  | { type: 'services'; op: 'save'; services: ServiceConfig[] }
+  | { type: 'services'; op: 'check' }
+  | { type: 'services'; op: 'detect' }
   | { type: 'deployConnect'; op: 'verify'; provider: string; token?: string; use?: 'saved' | 'cli' }
   | { type: 'deployConnect'; op: 'projects'; provider: string; scope?: string }
   | { type: 'deployConnect'; op: 'save'; provider: string; project?: string; projectLabel?: string; scope?: string }

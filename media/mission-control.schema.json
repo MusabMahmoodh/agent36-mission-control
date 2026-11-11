@@ -6,8 +6,19 @@
     "git": {
       "type": "object",
       "properties": {
-        "provider": { "enum": ["auto", "github", "gitlab", "none"], "description": "Where pull requests come from." },
-        "host": { "type": "string", "description": "GitLab base URL (self-hosted)." }
+        "provider": {
+          "enum": [
+            "auto",
+            "github",
+            "gitlab",
+            "none"
+          ],
+          "description": "Where pull requests come from."
+        },
+        "host": {
+          "type": "string",
+          "description": "GitLab base URL (self-hosted)."
+        }
       }
     },
     "deploy": {
@@ -15,20 +26,172 @@
       "description": "Deployment platforms shown in the Deployments widget. Tokens are stored in VS Code SecretStorage, never here.",
       "items": {
         "type": "object",
-        "required": ["provider"],
+        "required": [
+          "provider"
+        ],
         "properties": {
-          "provider": { "enum": ["vercel", "netlify", "render", "github-actions", "gitlab-ci"] },
-          "project": { "type": "string", "description": "Project / site / service id (omit for all)." },
-          "team": { "type": "string", "description": "Vercel team id." },
-          "label": { "type": "string" }
+          "provider": {
+            "enum": [
+              "vercel",
+              "netlify",
+              "render",
+              "github-actions",
+              "gitlab-ci"
+            ]
+          },
+          "project": {
+            "type": "string",
+            "description": "Project / site / service id (omit for all)."
+          },
+          "team": {
+            "type": "string",
+            "description": "Vercel team id."
+          },
+          "label": {
+            "type": "string"
+          }
         }
       }
     },
     "layout": {
       "type": "array",
-      "items": { "enum": ["inbox", "agents", "prs", "deploys", "code"] },
+      "items": {
+        "enum": [
+          "inbox",
+          "agents",
+          "prs",
+          "deploys",
+          "code"
+        ]
+      },
       "description": "Widget order. Remove an entry to hide it."
     },
-    "refreshSeconds": { "type": "number", "minimum": 20 }
+    "refreshSeconds": {
+      "type": "number",
+      "minimum": 20
+    },
+    "services": {
+      "type": "array",
+      "description": "Services this project runs. Each answers: did my change ship (deploy), is it up (health), plus an optional custom check. Edit them from the Services card or here.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Shown in the Services card."
+          },
+          "deploy": {
+            "type": "object",
+            "description": "What ships it: did my change ship?",
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "github-workflow",
+                  "gitlab-pipeline",
+                  "netlify",
+                  "vercel",
+                  "render"
+                ]
+              },
+              "workflow": {
+                "type": "string",
+                "description": "GitHub Actions workflow name (or file name)."
+              },
+              "branch": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string",
+                "description": "Netlify site id / Vercel project / Render service."
+              },
+              "team": {
+                "type": "string"
+              }
+            }
+          },
+          "health": {
+            "type": "object",
+            "description": "Where it lives: is it up right now?",
+            "additionalProperties": false,
+            "required": [
+              "url"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "expect": {
+                "type": "number",
+                "default": 200,
+                "description": "Expected HTTP status."
+              },
+              "contains": {
+                "type": "string",
+                "description": "Text the response must contain."
+              },
+              "every": {
+                "type": "number",
+                "default": 60,
+                "minimum": 15,
+                "description": "Seconds between checks."
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Request headers. Stored in this file: avoid secrets in shared repos."
+              }
+            }
+          },
+          "check": {
+            "type": "object",
+            "description": "Custom check: any shell command run in the project folder; exit code 0 = up. Trusted workspaces only.",
+            "additionalProperties": false,
+            "required": [
+              "command"
+            ],
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "every": {
+                "type": "number",
+                "default": 300,
+                "minimum": 30
+              }
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "label",
+                "url"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }
