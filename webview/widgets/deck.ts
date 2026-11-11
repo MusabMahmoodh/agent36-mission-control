@@ -732,7 +732,7 @@ export function renderPop(s: MissionState) {
     popKind === 'usage'
       ? '<i class="codicon codicon-dashboard"></i><b>Claude usage</b>'
       : popKind === 'sessions'
-        ? `<i class="codicon codicon-robot"></i><b>Sessions</b><input id="sess-q" class="sess-q" placeholder="Search sessions…" value="${esc(sessQ)}" autocomplete="off" />${cmd('<i class="codicon codicon-add"></i>', 'agent36.newAgent', [], 'xs icon', 'Launch an agent')}`
+        ? `<i class="codicon codicon-robot"></i><b>Sessions</b><input id="sess-q" class="sess-q" placeholder="Search sessions…" autocomplete="off" />${cmd('<i class="codicon codicon-add"></i>', 'agent36.newAgent', [], 'xs icon', 'Launch an agent')}`
         : '<i class="codicon codicon-plug"></i><b>MCP servers</b>';
   const body = popKind === 'usage' ? usageHtml(s.usage) : popKind === 'sessions' ? sessionsHtml(s) : mcpHtml(s);
   const h = document.getElementById('dpop-head');
@@ -740,7 +740,13 @@ export function renderPop(s: MissionState) {
   if (h && head !== lastHead) {
     lastHead = head;
     h.innerHTML = head + '<a class="lnk dpop-x" data-pop-close="1" title="Close"><i class="codicon codicon-close"></i></a>';
-    (h.querySelector('#sess-q') as HTMLInputElement | null)?.focus();
+    // the query is not part of the markup, so typing never rebuilds the box; restore it with the caret at the end
+    const q = h.querySelector<HTMLInputElement>('#sess-q');
+    if (q) {
+      q.value = sessQ;
+      q.focus();
+      q.setSelectionRange(sessQ.length, sessQ.length);
+    }
   }
   if (b && body !== lastPop) {
     lastPop = body;
