@@ -408,7 +408,7 @@ class Controller implements vscode.Disposable {
     type Item = vscode.QuickPickItem & { run: () => unknown };
     const items: Item[] = [];
     if (claudeInstalled) {
-      items.push({ label: '$(sparkle) Claude Code — new session tab', description: 'Opens a Claude Code tab', run: () => vscode.commands.executeCommand('claude-vscode.editor.open') });
+      items.push({ label: '$(sparkle) Claude Code — new session tab', description: 'Opens a Claude Code tab', run: () => this.openClaudeSession() });
     }
     items.push(
       { label: '$(terminal) Claude Code CLI — new terminal', description: 'Runs `claude` in a named terminal', run: () => this.launchCli('claude') },
@@ -1246,6 +1246,17 @@ class Controller implements vscode.Disposable {
       await vscode.commands.executeCommand('claude-vscode.editor.open', id, prompt, col);
     } catch (e) {
       vscode.window.showErrorMessage(`Claude Code: ${errMsg(e)}`);
+      return;
+    }
+    // A session that already had a tab is revealed where that tab lives, which can be the dashboard's
+    // own group (tabs opened before this fix, or by Claude itself). Move it out and show the dashboard again.
+    if (!dashCol) return;
+    const isClaude = (t?: vscode.Tab) => String((t?.input as any)?.viewType ?? '').includes('claudeVSCodePanel');
+    const dashGroup = vscode.window.tabGroups.all.find((g) => g.viewColumn === dashCol);
+    if (dashGroup && isClaude(dashGroup.activeTab)) {
+      const hasOther = vscode.window.tabGroups.all.some((g) => g.viewColumn !== dashCol);
+      await vscode.commands.executeCommand(hasOther ? 'workbench.action.moveEditorToNextGroup' : 'workbench.action.moveEditorToRightGroup').then(undefined, () => undefined);
+      DashboardPanel.current?.panel.reveal(dashCol, true);
     }
   }
 
