@@ -76,10 +76,13 @@ export function breakPopover() {
     <div class="bp-l">Exit effect</div>
     <div class="bp-row" id="bp-fx">${FX.map(([id, ico, name]) => `<a class="chip fx" data-brk-fx="${id}"><span>${ico}</span>${name}</a>`).join('')}</div>
     <button class="btn primary bp-go" data-brk-go="1">Start break</button>
+    <div class="bp-remind"><span>Remind me to take a break every</span><input id="bp-every" type="number" min="0" max="600" step="5" /><span>min</span><small class="dim">0 turns reminders off</small></div>
   </div>`;
 }
 
 function syncPopover() {
+  const ev = $('bp-every') as HTMLInputElement | null;
+  if (ev && document.activeElement !== ev && state) ev.value = String(state.breakEvery ?? 50);
   document.querySelectorAll<HTMLElement>('[data-brk-min]').forEach((e) => e.classList.toggle('on', Number(e.dataset.brkMin) === ui.brkMin));
   document.querySelectorAll<HTMLElement>('[data-brk-fx]').forEach((e) => e.classList.toggle('on', e.dataset.brkFx === ui.brkFx));
   const c = $('bp-custom') as HTMLInputElement | null;
@@ -120,6 +123,14 @@ document.addEventListener('click', (e) => {
     document.getElementById('rail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } else if (d.brk === 'close') $('fx-wb')?.remove();
 }, true);
+
+// reminder interval: saved to the agent36.break.remindEvery setting
+document.addEventListener('change', (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.id !== 'bp-every') return;
+  const v = Math.round(Number(t.value));
+  if (v >= 0 && v <= 600) post({ type: 'setting', key: 'break.remindEvery', value: v });
+});
 
 document.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;

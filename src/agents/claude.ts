@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { AgentEvent, AgentSession, AgentTodo } from '../shared/types';
 import { relTo } from '../util';
+import type { LiveProc } from './live';
 
 /**
  * Watches Claude Code session transcripts (~/.claude/projects/<encoded-cwd>/*.jsonl).
@@ -11,7 +12,7 @@ import { relTo } from '../util';
  */
 
 const MAX_EVENTS = 40;
-const BOOTSTRAP_BYTES = 400_000;
+const BOOTSTRAP_BYTES = 1_200_000;
 const LOOKBACK_MS = 3 * 24 * 3600_000;
 
 interface Internal extends AgentSession {
@@ -21,6 +22,11 @@ interface Internal extends AgentSession {
   hookAt?: number;
   files: Set<string>;
   times: number[];
+  /** background tasks still running (Bash run_in_background, Monitor, background agents), by tool_use id */
+  bg: Map<string, { t: number; until?: number; label: string }>;
+  /** latest event a background task reported (Monitor events) */
+  bgEvent?: string;
+  proc?: LiveProc;
 }
 
 const SPARK_MIN = 20;
@@ -72,6 +78,11 @@ export class ClaudeWatcher {
   private partial = new Map<string, string>();
   private base = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
   private polling = false;
+  private extra = new Set<string>();
+  private located = new Set<string>();
+  private taskIds = new Map<string, string>();
+  private toolInfo = new Map<string, string>();
+  private liveSupported = false;
 
   constructor(private root: string | undefined, private onChange: () => void) {}
 
@@ -94,15 +105,18 @@ export class ClaudeWatcher {
     let changed = false;
     try {
       const cutoff = Date.now() - LOOKBACK_MS;
+      const files: string[] = [];
       for (const dir of this.dirs()) {
-        let entries: string[] = [];
         try {
-          entries = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl'));
+          for (const f of fs.readdirSync(dir)) if (f.endsWith('.jsonl')) files.push(path.join(dir, f));
         } catch {
-          continue;
+          /* gone */
         }
-        for (const f of entries) {
-          const file = path.join(dir, f);
+      }
+      for (const f of this.extra) if (!files.includes(f)) files.push(f);
+      {
+        for (const file of files) {
+          const f = path.basename(file);
           let st: fs.Stats;
           try {
             st = fs.statSync(file);
@@ -158,6 +172,7 @@ export class ClaudeWatcher {
         lastRecordAt: ts ? Date.parse(ts) || 0 : 0,
         files: new Set(),
         times: [],
+        bg: new Map(),
       };
       this.sessions.set(id, s);
     }
@@ -205,6 +220,19 @@ export class ClaudeWatcher {
         this.meta(s, r);
         this.touch(s, r.timestamp);
         const c = r.message?.content;
+        this.bgDone(s, c);
+        // a background task was started: its result carries the task id
+        const tur = r.toolUseResult;
+        const bgId = tur && typeof tur === 'object' ? (tur.backgroundTaskId ?? tur.taskId) : undefined;
+        if (bgId && Array.isArray(c)) {
+          const tr = c.find((x: any) => x.type === 'tool_result');
+          if (tr?.tool_use_id) {
+            const t = Date.parse(r.timestamp) || Date.now();
+            const info = this.toolInfo.get(tr.tool_use_id);
+            s.bg.set(tr.tool_use_id, { t, until: tur.timeoutMs && !tur.persistent ? t + Number(tur.timeoutMs) : undefined, label: info ?? 'background task' });
+            this.taskIds.set(String(bgId), tr.tool_use_id);
+          }
+        }
         let text: string | undefined;
         if (typeof c === 'string') text = c;
         else if (Array.isArray(c)) {
@@ -235,6 +263,16 @@ export class ClaudeWatcher {
             if (part.input?.file_path || part.input?.notebook_path || part.input?.path) target = relTo(this.root, target);
             this.addEvent(s, { ts: r.timestamp || new Date().toISOString(), tool: part.name, target, kind: kindOf(part.name) });
             if (!r.isSidechain) applyPlan(s, part.name, part.input);
+            if (part.id) {
+              const d = part.input?.description ?? part.input?.command ?? part.input?.prompt ?? '';
+              this.toolInfo.set(part.id, `${part.name}: ${String(d).replace(/\s+/g, ' ').slice(0, 60)}`);
+              if (this.toolInfo.size > 3000) this.toolInfo.delete(this.toolInfo.keys().next().value!);
+            }
+            const stop = part.input?.task_id ?? part.input?.shell_id;
+            if (stop && /^(TaskStop|KillShell|KillBash)$/.test(part.name)) {
+              const tu = this.taskIds.get(String(stop));
+              if (tu) s.bg.delete(tu);
+            }
           } else if (part.type === 'text' && part.text && !r.isSidechain) {
             s.lastMessage = String(part.text).replace(/\s+/g, ' ').slice(0, 280);
           }
@@ -248,6 +286,56 @@ export class ClaudeWatcher {
     if (r.cwd) s.cwd = r.cwd;
     if (r.gitBranch) s.branch = r.gitBranch;
     if (r.timestamp && (s.startedAt.startsWith('1970') || Date.parse(r.timestamp) < Date.parse(s.startedAt))) s.startedAt = r.timestamp;
+  }
+
+  /**
+   * <task-notification> messages: with a <status> the task ended (completed / failed / stopped);
+   * without one it is an event from a task that is still running (Monitor output).
+   */
+  private bgDone(s: Internal, c: any) {
+    const texts: string[] = typeof c === 'string' ? [c] : Array.isArray(c) ? c.map((x: any) => (typeof x?.text === 'string' ? x.text : typeof x?.content === 'string' ? x.content : '')) : [];
+    for (const t of texts) {
+      if (!t.includes('<task-notification>')) continue;
+      for (const block of t.split('<task-notification>').slice(1)) {
+        const tag = (name: string) => block.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1].trim();
+        const tu = tag('tool-use-id') ?? this.taskIds.get(tag('task-id') ?? '');
+        if (tag('status')) {
+          if (tu) s.bg.delete(tu);
+        } else {
+          const ev = (tag('event') ?? '').split('\n').filter(Boolean).pop();
+          s.bgEvent = (ev ?? tag('summary') ?? '').slice(0, 120) || undefined;
+        }
+      }
+    }
+  }
+
+  /** Live Claude Code processes for this workspace (see live.ts). Unknown sessions get their transcript tracked. */
+  setLive(procs: LiveProc[]) {
+    const ids = new Set(procs.map((p) => p.sessionId));
+    for (const s of this.sessions.values()) if (s.proc && !ids.has(s.id)) s.proc = undefined;
+    for (const p of procs) {
+      const s = this.session(p.sessionId, p.startedAt ? new Date(p.startedAt).toISOString() : undefined);
+      s.proc = p;
+      if (!s.cwd) s.cwd = p.cwd;
+      if (!this.located.has(p.sessionId)) {
+        this.located.add(p.sessionId);
+        const f = this.findTranscript(p.sessionId);
+        if (f) this.extra.add(f);
+      }
+    }
+    this.liveSupported = this.liveSupported || procs.length > 0 || fs.existsSync(path.join(path.dirname(this.base), 'sessions'));
+  }
+
+  private findTranscript(id: string): string | undefined {
+    try {
+      for (const d of fs.readdirSync(this.base)) {
+        const f = path.join(this.base, d, `${id}.jsonl`);
+        if (fs.existsSync(f)) return f;
+      }
+    } catch {
+      /* no projects dir */
+    }
+    return undefined;
   }
 
   has(id: string): boolean {
@@ -304,11 +392,30 @@ export class ClaudeWatcher {
 
   snapshot(): AgentSession[] {
     const now = Date.now();
-    const list = [...this.sessions.values()].filter((s) => s.lastRecordAt > 0 && (s.events.length || s.lastPrompt || s.waitingAt));
+    const list = [...this.sessions.values()].filter((s) => s.proc || (s.lastRecordAt > 0 && (s.events.length || s.lastPrompt || s.waitingAt)));
     for (const s of list) {
       const age = now - s.lastRecordAt;
+      for (const [id, b] of s.bg) if ((b.until && now > b.until + 60_000) || now - b.t > 12 * 3600_000) s.bg.delete(id); // timed out / never heard back
+      if (s.proc && (!s.title || s.title === 'Claude session') && s.proc.name) s.title = s.proc.name;
+      if (s.proc && s.lastRecordAt === 0) s.lastActivity = new Date(s.proc.statusAt ?? s.proc.startedAt ?? now).toISOString();
       if (s.waitingAt) {
         s.status = 'waiting';
+      } else if (s.proc?.status === 'busy') {
+        // Claude Code itself says it is mid-turn: trust it over transcript timing (long tools, quiet periods)
+        s.status = 'working';
+        s.statusNote = undefined;
+      } else if (s.bg.size && (s.proc || (!this.liveSupported && age < 6 * 3600_000))) {
+        // turn ended but Claude is waiting for background work it started (it will continue on its own)
+        s.status = 'working';
+        const first = [...s.bg.values()].sort((x, y) => y.t - x.t)[0];
+        s.statusNote = `Waiting on ${s.bg.size === 1 ? first.label : `${s.bg.size} background tasks`}${s.bgEvent ? ` · ${s.bgEvent}` : ''}`.slice(0, 180);
+      } else if (s.proc) {
+        s.status = 'idle';
+        s.statusNote = 'Waiting for your next prompt';
+      } else if (this.liveSupported && (s.lastStopReason !== 'end_turn' && s.lastStopReason !== 'stop_sequence') && age < 10 * 60_000 && !s.hookAt) {
+        // no live process for it: the session was closed mid-turn
+        s.status = age < 2 * 60_000 ? 'working' : 'done';
+        s.statusNote = undefined;
       } else if (s.lastStopReason === 'end_turn' || s.lastStopReason === 'stop_sequence') {
         s.status = age < 6 * 3600_000 ? 'idle' : 'done';
         s.statusNote = age < 6 * 3600_000 ? 'Waiting for your next prompt' : undefined;
@@ -320,6 +427,9 @@ export class ClaudeWatcher {
         s.statusNote = undefined;
       }
       s.live = !!s.hookAt && now - s.hookAt < 30 * 60_000;
+      s.alive = !!s.proc;
+      s.pid = s.proc?.pid;
+      s.bgTasks = s.bg.size;
       s.filesTouched = [...s.files].slice(-30);
       const spark = new Array(SPARK_MIN).fill(0);
       for (const t of s.times) {
@@ -330,9 +440,9 @@ export class ClaudeWatcher {
     }
     const order = { waiting: 0, working: 1, idle: 2, done: 3 } as const;
     return list
-      .sort((a, b) => order[a.status] - order[b.status] || b.lastActivity.localeCompare(a.lastActivity))
+      .sort((a, b) => order[a.status] - order[b.status] || Number(!!b.proc) - Number(!!a.proc) || b.lastActivity.localeCompare(a.lastActivity))
       .slice(0, 16)
-      .map(({ files, times, lastStopReason, lastRecordAt, waitingAt, hookAt, ...pub }) => ({ ...pub, events: pub.events.slice(0, 12) }));
+      .map(({ files, times, lastStopReason, lastRecordAt, waitingAt, hookAt, bg, proc, ...pub }) => ({ ...pub, events: pub.events.slice(0, 12) }));
   }
 
   /** file (relative) -> session title, for edits in the last `ms`. */

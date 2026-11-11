@@ -11,14 +11,23 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - **Match VS Code** look, now the default: the dashboard uses your color theme, fonts and codicons, and follows theme switches live. The Agent36 looks are still one click away.
 - **Agents**: each active agent is an animated robot with toasts showing what it is doing (current and previous action); it waves when it needs you.
 - **Agent detail**: a live view of the current action (editor, terminal, search), the agent's own plan from TodoWrite / TaskCreate with progress and current step, elapsed time for the current prompt, last edited file with `+/−`, and tool calls per minute.
-- **Git card**: branch switcher, ahead/behind with Pull / Push / Sync, changes (and how many came from agents), stashes, Commit, and a dropdown that switches between **changes, commits and pull requests** (rotating every 30 s).
+- **Git card**: branch switcher, ahead/behind with Pull / Push / Sync, changes (and how many came from agents), stashes, Commit, and a dropdown that switches between **pull requests (30 s), changes and commits (20 s each)**; it holds still while you hover it and for a minute after you interact.
 - **Agents card tiles**: running sessions (click to pick one: it opens in the agent panel and in Claude Code), **MCP servers** (configured, in use now; click for each server's scope, transport, target, env/header names and most used tools), and **Claude usage** rotating between session, weekly and per-model limits (click for the full breakdown).
-- **Editor**: the **Editor** button on the Codebase card (or clicking a file, or Map / List / Deps) expands the Codebase to the whole dashboard with an editor next to the tree. Ctrl+S saves through VS Code (undo and format-on-save apply); the save is refused if an agent changed the file meanwhile, with a Reload button. Also Open (in a VS Code editor) and Diff. The blinking icon or Esc shrinks it back; unsaved edits are kept.
+- **Codebase views**: **Hotspots** (change frequency × size over 90 days, with authors and agent share), **Insights** (languages, line health, largest files, TODO/FIXME, tests, agents' share of commits) and **Disk** (ignored dependencies, build output and caches grouped by size, biggest packages, declared dependencies). They replace Map, List and Deps and open full screen; the blinking icon or Esc shrinks back. Files open in the native VS Code editor.
+- **Preview mode** (header **Preview**): your app, from a dev server detected on common ports or any URL, takes the screen so you can watch the UI change while agents work. Desktop / tablet / mobile widths, auto-reload after agents edit files, Simple Browser hand-off. The rest shrinks into a side rail of small robots and icon + number stats. Works in WSL and remote windows through VS Code port forwarding.
+- **Customize layout** (header layout button): drag widgets between columns, hide and show them, reset. Saved for every window.
+- **Break reminders** interval editable in the break picker.
+- Files from the dashboard open in a **native editor** that stays visible: below the dashboard in Agent Mode (Claude and the terminal stay put), beside it otherwise.
+- **Line health** in the Files tree: line counts for every file and folder, amber past 400 lines and red past 1,000.
+- **System** card: CPU, memory, disk, load and the coding-agent processes with their memory and CPU.
+- **Live sessions** from Claude Code's process registry: every running session is listed, with Claude's own busy / idle state; sessions waiting on background work (background commands, Monitors) count as running and say what they wait for.
 - **Notifications dropdown** under the 🔔.
 - **Claude usage**: the same session / weekly / per-model limits as `/usage`, read from Claude Code's cache, plus token counts and a 7-day chart from local transcripts.
 - **Todo** list per workspace; ✦ hands a todo to an agent.
 
 ### Fixed
+- "I'm back" didn't end a break on the dashboard: cleared values were dropped from state updates.
+- Only some running sessions were shown, and a session waiting on a background task showed as idle.
 - The Files tree could stay on "loading…": folder listings were never sent back to the dashboard.
 
 ### Changed

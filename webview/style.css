@@ -665,3 +665,6 @@ body[data-mode="compact"] .fr .tcount, body[data-mode="compact"] .fr .time { dis
 .rail .head-extra { white-space: nowrap; gap: 10px; }
 .rail .head-extra .count { font-size: 11px; }
 .brk-ring svg { overflow: visible; }
+.bp-remind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text2); }
+.bp-remind input { width: 60px; background: rgba(var(--deep), 0.5); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; font: 12px var(--sans); }
+.bp-remind small { width: 100%; }

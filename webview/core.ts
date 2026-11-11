@@ -10,7 +10,7 @@ export interface UiState {
   filter: string; // PR filter
   expanded: Record<string, boolean>; // agent cards
   open: Record<string, boolean>; // codebase folders
-  view: 'files' | 'map' | 'list' | 'deps'; // codebase view
+  view: 'files' | 'hot' | 'insights' | 'disk' | 'list'; // codebase view ('list' = Changes, sidebar only)
   fopen: Record<string, boolean>; // Files tree folders
   brkMin: number; // break picker
   brkFx: string;
@@ -21,11 +21,16 @@ export interface UiState {
   setupHidden: boolean;
   q: string; // codebase search
   sel?: string; // selected agent session (deck)
+  pv?: boolean; // preview mode
+  pvUrl?: string;
+  pvAuto?: boolean;
+  pvDev?: string;
 }
 
 const saved = vscode.getState() || {};
 if (saved.view === 'tree') saved.view = 'list';
 if (saved.view === 'graph') saved.view = 'deps';
+if (['map', 'deps'].includes(saved.view)) saved.view = 'files'; // 0.5: Map / Deps were replaced
 if (!saved.v4) {
   saved.view = 'files'; // 0.4: the Files tree is the default codebase view
   saved.v4 = true;

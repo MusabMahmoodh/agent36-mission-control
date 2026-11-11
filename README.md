@@ -62,6 +62,9 @@ Every failure arrives with a **ready-to-run prompt** containing the PR, branch, 
 </td>
 <td valign="top">
 
+### ▦ System
+CPU, memory, disk and load with sparklines, plus every coding-agent process (claude, codex, gemini…) with its memory and CPU, labelled with its session.
+
 ### ⬡ Live agent activity
 Every Claude Code session in the workspace, live: **WORKING · NEEDS YOU · IDLE**, the last prompt, every tool call, the files it edited, model and branch. Your agents stand on the dashboard as little robots that type, wave when they need you and doze when idle, with toasts showing what each one is doing right now. Pick one to see it **live**: the file being edited, the command running, its own **plan with progress** (from TodoWrite) and its tool calls per minute. It needs no setup because it reads Claude Code's own session logs. Optional hooks add instant "needs you" alerts.
 
@@ -78,7 +81,7 @@ The dashboard follows **your VS Code color theme, fonts and icons**. It has thre
 
 ### ⌬ Your codebase, alive
 
-The Codebase card opens on a **file tree** of every tracked file, loaded folder by folder so it stays instant on huge monorepos. Changed files light up with their status and `+/−`, agent edits glow magenta, and folders show how many changes they contain. Switch to **Map** for the architecture as a visual tree, where folders grow with size and pulse while an agent edits them, **List** for a compact tree with `→ imports ← used-by` badges, or **Deps** for the module dependency graph. The filter searches every file path.
+The Codebase card opens on a **file tree** of every tracked file, loaded folder by folder so it stays instant on huge monorepos. Changed files light up with their status and `+/−`, agent edits glow magenta, folders show how many changes they contain, and every file and folder shows its **line count with a health colour** (amber past 400 lines, red past 1,000). **Hotspots** ranks files by change frequency × size over 90 days (where review and refactoring pay off, and how much of each was changed by agents), **Insights** sums up languages, line health, largest files, TODO/FIXME, tests and the agents' share of commits, and **Disk** shows what ignored folders cost: dependencies, build output and caches grouped by size, the biggest packages, and every declared dependency manifest. Files open in your normal VS Code editor.
 
 <img src="docs/assets/codebase-map.png" alt="Codebase map" width="100%" />
 

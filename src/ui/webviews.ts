@@ -20,7 +20,7 @@ export function getHtml(webview: vscode.Webview, extUri: vscode.Uri, mode: ViewM
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; script-src 'nonce-${n}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; frame-src http: https:; script-src 'nonce-${n}';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link href="${icons}" rel="stylesheet">
 <link href="${css}" rel="stylesheet">
@@ -47,10 +47,11 @@ export class StateSync {
     const patch: Record<string, unknown> = {};
     let changed = 0;
     for (const [k, v] of Object.entries(s)) {
-      const json = JSON.stringify(v);
+      const json = JSON.stringify(v) ?? 'null';
       if (this.last.get(k) === json) continue;
       this.last.set(k, json);
-      patch[k] = v;
+      // postMessage drops undefined: send null so cleared values (e.g. an ended break) reach the webview
+      patch[k] = v === undefined ? null : v;
       changed++;
     }
     if (changed) void this.webview.postMessage({ type: 'patch', patch, full });

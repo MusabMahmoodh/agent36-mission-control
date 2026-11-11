@@ -95,6 +95,11 @@ export interface AgentSession {
   events: AgentEvent[];
   toolCount: number;
   live: boolean; // receiving hook events
+  /** A Claude Code process is running this session right now (from ~/.claude/sessions). */
+  alive?: boolean;
+  pid?: number;
+  /** Background tasks (run_in_background) started and not finished yet. */
+  bgTasks?: number;
   /** The agent's own plan (TodoWrite / TaskCreate), newest version. */
   todos?: AgentTodo[];
   /** Tool calls per minute, oldest first (last 20 minutes). */
@@ -134,6 +139,12 @@ export interface McpState {
   servers: McpServer[];
   configured: number;
   active: number;
+}
+
+/** Widget order per column and hidden widgets. */
+export interface DeckLayout {
+  cols: Record<'L' | 'C' | 'R', string[]>;
+  hidden: string[];
 }
 
 /** One plan limit exactly as Claude Code's /usage shows it. */
@@ -248,13 +259,73 @@ export interface BreakState {
   fx: BreakFx;
 }
 
+/** A file that changes often and is big: the best refactoring / review candidates. */
+export interface Hotspot {
+  path: string;
+  lines: number;
+  commits: number;
+  churn: number;
+  authors: number;
+  agentShare: number;
+  last: number;
+  /** 0–100, relative to the top hotspot */
+  score: number;
+}
+
+export interface InsightsReport {
+  files: number;
+  lines: number;
+  languages: { name: string; files: number; lines: number }[];
+  health: { ok: number; warn: number; bad: number };
+  thresholds: { warn: number; bad: number };
+  largest: { path: string; lines: number }[];
+  todo: number;
+  todoFiles: { path: string; count: number }[];
+  tests: { files: number; lines: number; ratio: number };
+  commits90: number;
+  agentShare: number;
+  agentFiles: { path: string; commits: number }[];
+  activeFiles: number;
+}
+
+export interface DiskReport {
+  groups: { name: string; bytes: number; count: number; items: { path: string; bytes: number; dir: boolean }[] }[];
+  total: number;
+  inside: { parent: string; count: number; items: { name: string; path: string; bytes: number }[] }[];
+  declared: { file: string; ecosystem: string; deps: number; dev: number }[];
+  trackedFiles: number;
+  took: number;
+  capped: boolean;
+}
+
+export interface SystemState {
+  host: string;
+  platform: string;
+  cores: number;
+  cpu: number;
+  cpuHist: number[];
+  memUsed: number;
+  memTotal: number;
+  memPct: number;
+  memHist: number[];
+  load?: number[];
+  uptime: number;
+  disk?: { free: number; total: number };
+  procs: { pid: number; name: string; memMB: number; cpu: number; upSecs: number; session?: string }[];
+  extMB: number;
+}
+
 /** Reply to a listDir request: one folder of the file tree, or search results. */
 export interface DirListing {
   type: 'dir';
   key: string;
   path?: string;
   dirs?: [string, number][];
+  /** total lines per folder (same order as dirs) */
+  dirLines?: number[];
   files?: string[];
+  /** lines per file (same order as files); -1 = unknown */
+  fileLines?: number[];
   more?: number;
   q?: string;
   matches?: string[];
@@ -279,6 +350,13 @@ export interface MissionState {
   todos: TodoItem[];
   usage?: UsageState;
   mcp?: McpState;
+  system?: SystemState;
+  /** Minutes between break reminders (0 = off). */
+  breakEvery: number;
+  /** User's widget arrangement for the full dashboard (null = default). */
+  deckLayout?: DeckLayout | null;
+  /** Last URL shown in the Preview widget for this workspace. */
+  previewUrl?: string;
   git: GitState;
   deploys: DeployTarget[];
   agents: {
@@ -298,6 +376,8 @@ export interface MissionState {
     building: boolean;
     builtAt?: string;
     fileCount: number;
+    /** bumps when line counts change */
+    linesAt?: number;
   };
 }
 
@@ -317,7 +397,11 @@ export type WebviewMessage =
   | { type: 'snooze'; minutes: number }
   | { type: 'openDashboard' }
   | { type: 'listDir'; path?: string; q?: string }
-  | { type: 'readFile'; path: string }
-  | { type: 'writeFile'; path: string; text: string; base: string }
+  | { type: 'insights' }
+  | { type: 'setting'; key: 'break.remindEvery' | 'break.minutes'; value: number }
+  | { type: 'deckLayout'; layout: DeckLayout | null }
+  | { type: 'previewScan' }
+  | { type: 'previewUrl'; url: string }
+  | { type: 'disk'; force?: boolean }
   | { type: 'todo'; op: 'add' | 'toggle' | 'remove'; id?: string; text?: string }
   | { type: 'break'; op: 'start' | 'end' | 'extend'; minutes?: number; fx?: string };

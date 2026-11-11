@@ -10,6 +10,10 @@ import { changedFiles, getBranch, getRemote, getTopLevel, isRepo, localInfo, Rem
 import { FileActivityTracker } from './workspace/activity';
 import { ArchGraph, buildArchitecture } from './workspace/architecture';
 import { ClaudeWatcher } from './agents/claude';
+import { liveProcesses } from './agents/live';
+import { FileMetrics } from './workspace/insights';
+import { SystemMonitor } from './workspace/system';
+import { scanDevServers } from './workspace/devservers';
 import { readClaudeJson, UsageScanner } from './agents/usage';
 import { readMcp } from './agents/mcp';
 import { HookFeed, hooksInstalled, installHooks } from './agents/hooks';
@@ -19,7 +23,6 @@ import { gitlabMRs, gitlabPipelines, gitlabValidate } from './providers/gitlab';
 import { TOKEN_PROVIDERS } from './providers/deploy';
 import { DashboardPanel, SideViewProvider } from './ui/webviews';
 import { NATIVE, THEMES, resolveTheme } from './themes';
-import { textHash } from './shared/hash';
 
 const SECRET = (id: string) => `agent36.token.${id}`;
 
@@ -57,6 +60,9 @@ class Controller implements vscode.Disposable {
   private fileIndex = new Map<string, { dirs: Map<string, number>; files: string[] }>();
   private notifView?: SideViewProvider;
   private usage = new UsageScanner();
+  private metrics?: FileMetrics;
+  private sys = new SystemMonitor(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
+  private dirLines = new Map<string, number>();
   private claude: ClaudeWatcher;
   private hookFeed: HookFeed;
   private inbox: Inbox;
@@ -84,6 +90,9 @@ class Controller implements vscode.Disposable {
       theme: resolveTheme(),
       snoozedUntil: ctx.workspaceState.get<number>('agent36.snoozedUntil', 0),
       nextBreakIn: 0,
+      breakEvery: Math.max(0, vscode.workspace.getConfiguration('agent36').get<number>('break.remindEvery', 50)),
+      deckLayout: ctx.globalState.get('agent36.deckLayout') ?? null,
+      previewUrl: ctx.workspaceState.get<string>('agent36.previewUrl'),
       todos: ctx.workspaceState.get<TodoItem[]>('agent36.todos', []),
       git: { provider: 'none', connected: false, needsAuth: false, prs: [], loading: true },
       deploys: [],
@@ -205,10 +214,16 @@ class Controller implements vscode.Disposable {
     );
 
     // loops
-    this.every(2000, () => this.claude.poll());
+    this.every(2000, () => {
+      // live Claude processes in this workspace or its worktrees
+      if (this.root) this.claude.setLive(liveProcesses([this.root, ...this.state.agents.worktrees.map((w) => w.path)]));
+      return this.claude.poll();
+    });
     this.every(1000, () => this.hookFeed.poll());
     this.every(10000, () => this.refreshLocal());
     this.every(30000, () => this.refreshUsage());
+    this.every(3000, () => this.sampleSystem());
+    this.every(10 * 60_000, () => this.graph && this.refreshMetrics(this.graph.files));
     this.every(15000, () => {
       this.checkBreakReminder();
       this.fire(); // keeps relative times / statuses fresh
@@ -294,6 +309,7 @@ class Controller implements vscode.Disposable {
   private reloadConfig() {
     this.cfg = loadConfig(this.root);
     this.state.layout = this.cfg.layout;
+    this.state.breakEvery = this.breakEvery();
     this.fire();
     void this.refreshRemote();
   }
@@ -711,6 +727,7 @@ class Controller implements vscode.Disposable {
       this.graph = await buildArchitecture(this.root);
       this.state.arch = { nodes: this.graph.nodes, edges: this.graph.edges, dirs: this.graph.dirs, building: false, builtAt: new Date().toISOString(), fileCount: this.graph.fileCount };
       this.indexFiles(this.graph.files);
+      void this.refreshMetrics(this.graph.files);
       this.inbox.observeArch(this.graph.nodes);
       this.applyArchHeat();
     } catch (e) {
@@ -992,6 +1009,38 @@ class Controller implements vscode.Disposable {
   }
 
   // ─────────────────────────────────────────── files tree (lazy, per folder)
+  /** Line counts (→ line health), then git churn (→ hotspots); both run in the background. */
+  private async refreshMetrics(files: string[]) {
+    if (!this.root) return;
+    this.metrics ??= new FileMetrics(this.root);
+    const m = this.metrics;
+    if (await m.countLines(files)) {
+      const totals = new Map<string, number>();
+      for (const f of files) {
+        const n = m.linesOf(f);
+        if (n === undefined) continue;
+        const parts = f.split('/');
+        for (let i = 0; i < parts.length; i++) {
+          const d = parts.slice(0, i).join('/');
+          totals.set(d, (totals.get(d) ?? 0) + n);
+        }
+      }
+      this.dirLines = totals;
+      this.state.arch.linesAt = m.version;
+      this.fire();
+    }
+    await m.loadChurn();
+  }
+
+  private async sampleSystem() {
+    const s = await this.sys.sample();
+    // label agent processes with their session name when we know the pid
+    const byPid = new Map(this.state.agents.sessions.filter((x) => x.pid).map((x) => [x.pid!, x.title]));
+    for (const p of s.procs) p.session = byPid.get(p.pid);
+    this.state.system = s;
+    this.fire();
+  }
+
   private indexFiles(files: string[]) {
     const idx = new Map<string, { dirs: Map<string, number>; files: string[] }>();
     const node = (p: string) => {
@@ -1011,59 +1060,8 @@ class Controller implements vscode.Disposable {
     this.fileIndex = idx;
   }
 
-  /** File contents for the dashboard editor (workspace files only, capped). Prefers the open editor buffer. */
-  private readFileForView(rel: string) {
-    const out = { type: 'file', path: rel } as { type: 'file'; path: string; text?: string; hash?: string; truncated?: boolean; error?: string };
-    if (!this.root) return { ...out, error: 'No workspace' };
-    const abs = path.resolve(this.root, rel);
-    if (!isInside(this.root, abs)) return { ...out, error: 'Outside the workspace' };
-    const open = vscode.workspace.textDocuments.find((d) => d.uri.scheme === 'file' && path.resolve(d.uri.fsPath) === abs);
-    if (open) {
-      const text = open.getText();
-      return { ...out, text, hash: textHash(text) };
-    }
-    try {
-      const st = fs.statSync(abs);
-      if (!st.isFile()) return { ...out, error: 'Not a file' };
-      const MAX = 400_000;
-      const buf = Buffer.alloc(Math.min(st.size, MAX));
-      const fd = fs.openSync(abs, 'r');
-      try {
-        fs.readSync(fd, buf, 0, buf.length, 0);
-      } finally {
-        fs.closeSync(fd);
-      }
-      if (buf.subarray(0, 8000).includes(0)) return { ...out, error: 'Binary file' };
-      const text = buf.toString('utf8');
-      return { ...out, text, hash: textHash(text), truncated: st.size > MAX };
-    } catch (err) {
-      return { ...out, error: errMsg(err) };
-    }
-  }
-
-  /** Save from the dashboard editor. Refuses if the file changed since it was loaded (e.g. an agent edited it). */
-  private async writeFileFromView(rel: string, text: string, base: string) {
-    const out = { type: 'saved', path: rel } as { type: 'saved'; path: string; ok?: boolean; conflict?: boolean; text?: string; hash?: string; error?: string };
-    if (!this.root) return { ...out, error: 'No workspace' };
-    const abs = path.resolve(this.root, rel);
-    if (!isInside(this.root, abs)) return { ...out, error: 'Outside the workspace' };
-    try {
-      const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(abs));
-      if (textHash(doc.getText()) !== base) return { ...out, conflict: true, error: 'The file changed since you opened it (an agent or another editor edited it).' };
-      const edit = new vscode.WorkspaceEdit();
-      edit.replace(doc.uri, new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length)), text);
-      if (!(await vscode.workspace.applyEdit(edit))) return { ...out, error: 'VS Code rejected the edit' };
-      await doc.save();
-      const now = doc.getText();
-      this.log(`Saved ${rel} from the dashboard editor`);
-      return { ...out, ok: true, text: now, hash: textHash(now) };
-    } catch (err) {
-      return { ...out, error: errMsg(err) };
-    }
-  }
-
   private listDir(dir: string, q?: string): DirListing {
-    const key = this.state.arch.builtAt ?? '';
+    const key = `${this.state.arch.builtAt ?? ''}#${this.state.arch.linesAt ?? 0}`;
     if (q !== undefined) {
       const needle = q.trim().toLowerCase();
       const matches: string[] = [];
@@ -1079,7 +1077,18 @@ class Controller implements vscode.Disposable {
     const FILES = 400;
     const dirs = [...(n?.dirs ?? new Map<string, number>())].sort((a, b) => a[0].localeCompare(b[0]));
     const files = [...(n?.files ?? [])].sort((a, b) => a.localeCompare(b));
-    return { type: 'dir', key, path: dir, dirs, files: files.slice(0, FILES), more: Math.max(0, files.length - FILES) };
+    const shown = files.slice(0, FILES);
+    const lines = (p: string) => this.metrics?.linesOf(p) ?? -1;
+    return {
+      type: 'dir',
+      key,
+      path: dir,
+      dirs,
+      dirLines: dirs.map(([n]) => this.dirLines.get(dir ? `${dir}/${n}` : n) ?? -1),
+      files: shown,
+      fileLines: shown.map((f) => lines(dir ? `${dir}/${f}` : f)),
+      more: Math.max(0, files.length - FILES),
+    };
   }
 
   // ─────────────────────────────────────────── breaks
@@ -1169,6 +1178,33 @@ class Controller implements vscode.Disposable {
     }
   }
 
+  /**
+   * Open a file in a real VS Code editor where it is visible next to the dashboard:
+   * already visible → focus it; Agent Mode → a group below the dashboard (Claude and the terminal stay);
+   * otherwise → beside the dashboard.
+   */
+  private fileGroup?: vscode.ViewColumn;
+  private async openFileSmart(abs: string) {
+    const uri = vscode.Uri.file(abs);
+    const visible = vscode.window.visibleTextEditors.find((e) => e.document.uri.fsPath === uri.fsPath);
+    if (visible) {
+      await vscode.window.showTextDocument(visible.document, { viewColumn: visible.viewColumn, preview: true });
+      return;
+    }
+    const dashCol = DashboardPanel.current?.panel.viewColumn;
+    if (this.state.agentMode && dashCol) {
+      if (this.fileGroup && this.fileGroup !== dashCol && vscode.window.tabGroups.all.some((g) => g.viewColumn === this.fileGroup)) {
+        await vscode.window.showTextDocument(uri, { viewColumn: this.fileGroup, preview: true });
+        return;
+      }
+      await vscode.window.showTextDocument(uri, { viewColumn: dashCol, preview: true });
+      await vscode.commands.executeCommand('workbench.action.moveEditorToBelowGroup');
+      this.fileGroup = vscode.window.tabGroups.activeTabGroup.viewColumn;
+      return;
+    }
+    await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.Beside, preview: true });
+  }
+
   private breakEvery() {
     return Math.max(0, vscode.workspace.getConfiguration('agent36').get<number>('break.remindEvery', 50));
   }
@@ -1253,7 +1289,40 @@ class Controller implements vscode.Disposable {
         if (!this.root) return;
         const abs = path.resolve(this.root, m.path);
         if (!isInside(this.root, abs) || !fs.existsSync(abs)) return;
-        void vscode.commands.executeCommand('vscode.open', vscode.Uri.file(abs), { preview: true, viewColumn: this.state.agentMode ? vscode.ViewColumn.Two : vscode.ViewColumn.Beside });
+        void this.openFileSmart(abs).catch((e) => this.log(`open ${m.path}: ${errMsg(e)}`));
+        return;
+      }
+      case 'setting': {
+        if (m.key !== 'break.remindEvery' && m.key !== 'break.minutes') return;
+        const v = Math.max(m.key === 'break.minutes' ? 1 : 0, Math.min(m.key === 'break.minutes' ? 240 : 600, Math.round(Number(m.value) || 0)));
+        void vscode.workspace.getConfiguration('agent36').update(m.key, v, vscode.ConfigurationTarget.Global).then(() => {
+          this.state.breakEvery = this.breakEvery();
+          if (m.key === 'break.remindEvery') this.focusSince = Date.now();
+          this.updateBreakItem();
+          this.fire();
+        });
+        return;
+      }
+      case 'deckLayout':
+        this.state.deckLayout = m.layout;
+        void this.ctx.globalState.update('agent36.deckLayout', m.layout ?? undefined);
+        this.fire();
+        return;
+      case 'previewScan':
+        void scanDevServers().then((found) => reply({ type: 'previewScan', found }));
+        return;
+      case 'previewUrl': {
+        // map localhost through VS Code's port forwarding (WSL / SSH / Codespaces) so the webview can load it
+        let url = String(m.url || '').trim();
+        if (url && !/^https?:\/\//i.test(url)) url = `http://${url}`;
+        if (!/^https?:\/\//i.test(url)) return;
+        this.state.previewUrl = url;
+        void this.ctx.workspaceState.update('agent36.previewUrl', url);
+        void vscode.env.asExternalUri(vscode.Uri.parse(url)).then(
+          (ext) => reply({ type: 'previewUrl', url, external: ext.toString(true) }),
+          () => reply({ type: 'previewUrl', url, external: url }),
+        );
+        this.fire();
         return;
       }
       case 'reveal': {
@@ -1289,11 +1358,13 @@ class Controller implements vscode.Disposable {
       case 'openDashboard':
         this.openDashboard();
         return;
-      case 'readFile':
-        reply(this.readFileForView(m.path));
+      case 'insights':
+        if (!this.metrics) reply({ type: 'insights', pending: true });
+        else void this.metrics.insightsReport().then((report) => reply({ type: 'insights', report, hotspots: this.metrics!.hotspots(30) }));
         return;
-      case 'writeFile':
-        void this.writeFileFromView(m.path, m.text, m.base).then(reply);
+      case 'disk':
+        if (!this.metrics && this.root) this.metrics = new FileMetrics(this.root);
+        void this.metrics?.diskReport(m.force).then((report) => reply({ type: 'disk', report }));
         return;
       case 'listDir':
         reply(this.listDir(m.path ?? '', m.q));

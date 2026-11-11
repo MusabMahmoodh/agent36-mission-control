@@ -14,7 +14,24 @@ const PAGES = path.join(OUT, 'pages');
 fs.mkdirSync(PAGES, { recursive: true });
 const js = fs.readFileSync(path.join(ROOT, 'dist/webview.js'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'dist/webview.css'), 'utf8');
-const SAMPLE_SRC = fs.readFileSync(path.join(ROOT, 'scripts/preview-sample.ts.txt'), 'utf8');
+const MOCK_HOT = [
+  ['src/billing/plan.ts', 1240, 38, 2210, 3, 0.62], ['src/api/index.ts', 860, 31, 1420, 4, 0.2], ['src/billing/meter.ts', 410, 27, 980, 2, 0.81], ['src/ui/Pricing.tsx', 690, 22, 760, 3, 0.1],
+  ['src/auth/session.ts', 320, 19, 540, 1, 0.0], ['src/shared/money.ts', 140, 18, 300, 2, 0.4], ['packages/sdk/src/client.ts', 1580, 9, 410, 2, 0.0], ['test/billing.test.ts', 520, 14, 690, 3, 0.7],
+].map(([path, lines, commits, churn, authors, agentShare], i) => ({ path, lines, commits, churn, authors, agentShare, last: Date.now() - (i + 1) * 5 * 3600_000, score: Math.round(100 - i * 11) }));
+const MOCK_INS = { files: 1284, lines: 186420, languages: [['TypeScript', 412, 121300], ['JavaScript', 64, 18200], ['Markdown', 88, 14900], ['CSS', 41, 9100], ['JSON', 120, 8800], ['Shell', 12, 900]].map(([name, files, lines]) => ({ name, files, lines })),
+  health: { ok: 431, warn: 58, bad: 17 }, thresholds: { warn: 400, bad: 1000 }, largest: [['packages/sdk/src/client.ts', 1580], ['src/billing/plan.ts', 1240], ['src/api/index.ts', 860], ['src/ui/Pricing.tsx', 690], ['test/billing.test.ts', 520]].map(([path, lines]) => ({ path, lines })),
+  todo: 63, todoFiles: [['src/billing/plan.ts', 9], ['src/api/index.ts', 6], ['src/ui/Pricing.tsx', 4]].map(([path, count]) => ({ path, count })), tests: { files: 96, lines: 30400, ratio: 0.163 },
+  commits90: 412, agentShare: 0.38, agentFiles: [['src/billing/meter.ts', 22], ['src/billing/plan.ts', 19], ['test/billing.test.ts', 10]].map(([path, commits]) => ({ path, commits })), activeFiles: 233 };
+const MOCK_DISK = { total: 2.93e9, trackedFiles: 1284, took: 3400, capped: false,
+  groups: [
+    { name: 'Dependencies', bytes: 1.62e9, count: 3, items: [{ path: 'node_modules', bytes: 1.21e9, dir: true }, { path: '.venv', bytes: 3.8e8, dir: true }, { path: 'packages/sdk/node_modules', bytes: 3.1e7, dir: true }] },
+    { name: 'Build output', bytes: 9.1e8, count: 3, items: [{ path: '.next', bytes: 6.4e8, dir: true }, { path: 'dist', bytes: 2.2e8, dir: true }, { path: 'coverage', bytes: 5e7, dir: true }] },
+    { name: 'Caches', bytes: 3.7e8, count: 4, items: [{ path: '.turbo', bytes: 2.9e8, dir: true }, { path: '.pytest_cache', bytes: 4e7, dir: true }, { path: 'src/__pycache__', bytes: 3e7, dir: true }, { path: '.eslintcache', bytes: 1e7, dir: false }] },
+    { name: 'Logs & data', bytes: 3.2e7, count: 2, items: [{ path: 'logs', bytes: 3e7, dir: true }, { path: 'dev.sqlite3', bytes: 2e6, dir: false }] },
+    { name: 'Secrets & env', bytes: 4e3, count: 1, items: [{ path: '.env.local', bytes: 4e3, dir: false }] },
+  ],
+  inside: [{ parent: 'node_modules', count: 1184, items: [['next', 1.4e8], ['@swc/core-linux-x64-gnu', 1.2e8], ['typescript', 6.6e7], ['@img/sharp-linux-x64', 3.3e7], ['esbuild', 1e7], ['stripe', 9e6]].map(([name, bytes]) => ({ name, path: 'node_modules/' + name, bytes })) }],
+  declared: [{ file: 'package.json', ecosystem: 'npm', deps: 34, dev: 41 }, { file: 'packages/sdk/package.json', ecosystem: 'npm', deps: 3, dev: 6 }, { file: 'services/ml/pyproject.toml', ecosystem: 'Python', deps: 18, dev: 7 }] };
 const codicons = fs.readFileSync(path.join(ROOT, 'dist/codicon.css'), 'utf8').replace(/url\("\.\/codicon\.ttf[^"]*"\)/, `url("${pathToFileURL(path.join(ROOT, 'dist/codicon.ttf')).href}")`);
 
 const browser = [
@@ -64,6 +81,8 @@ const edges = 'src/api>src/billing src/api>src/auth src/billing>src/shared src/u
 const state = {
   workspace: 'acme-web', hasWorkspace: true, theme: 'vscode', snoozedUntil: 0, updatedAt: iso(0), agentMode: false, triedAgentMode: true, claudeInstalled: true, nextBreakIn: 23,
   todos: [{ id: 't1', text: 'Review PR #142 after CI is green', done: false }, { id: 't2', text: 'Test the agent workflow on staging', done: false }, { id: 't3', text: 'Update Netlify config', done: true }],
+  system: { host: 'devbox', platform: 'WSL · x64', cores: 16, cpu: 37, cpuHist: [12, 18, 25, 22, 40, 55, 48, 33, 29, 41, 62, 58, 44, 37, 30, 35, 42, 39, 37, 37], memUsed: 13.4e9, memTotal: 31.2e9, memPct: 43, memHist: [38, 39, 40, 40, 41, 41, 42, 42, 43, 43, 43, 44, 43, 43, 43, 43, 42, 43, 43, 43], load: [2.1, 1.8, 1.5], uptime: 3 * 86400 + 4 * 3600, disk: { free: 412e9, total: 1007e9 }, extMB: 142,
+    procs: [{ pid: 1595307, name: 'claude', memMB: 262, cpu: 8, upSecs: 5400, session: 'Usage-based billing' }, { pid: 1594731, name: 'claude', memMB: 257, cpu: 2, upSecs: 3100, session: 'Flaky auth tests' }, { pid: 1601200, name: 'claude', memMB: 198, cpu: 0, upSecs: 1200, session: 'Docs refresh' }] },
   mcp: { configured: 3, active: 2, servers: [
     { name: 'github', scope: 'user', transport: 'http', target: 'https://api.githubcopilot.com/mcp/', envKeys: [], headerKeys: ['Authorization'], calls: 48, lastUsed: Date.now() - 2 * 60000, active: true, tools: ['get_pull_request ×18', 'list_workflow_runs ×12', 'create_issue ×4'] },
     { name: 'plugin_figma_figma', scope: 'plugin', transport: '—', target: '', envKeys: [], headerKeys: [], calls: 9, lastUsed: Date.now() - 5 * 60000, active: true, tools: ['get_design_context ×6', 'get_screenshot ×3'] },
@@ -93,7 +112,7 @@ const state = {
         spark: [0, 1, 2, 1, 3, 4, 2, 5, 6, 4, 3, 5, 7, 6, 4, 6, 8, 7, 5, 6],
         todos: [{ content: 'Load project context', status: 'completed' }, { content: 'Analyse the billing module', status: 'completed' }, { content: 'Add Stripe meter events', status: 'in_progress', activeForm: 'Adding Stripe meter events' }, { content: 'Run the billing tests', status: 'pending' }, { content: 'Open a pull request', status: 'pending' }], lastPrompt: 'Move billing to usage-based pricing with Stripe meters, keep the old plans working', model: 'claude-opus-5-5', branch: 'claude/billing', filesTouched: ['src/billing/meter.ts', 'src/billing/plan.ts', 'src/billing/stripe/webhook.ts'], toolCount: 31, live: true,
         events: [{ ts: iso(0), tool: 'Edit', target: 'src/billing/meter.ts', kind: 'edit' }, { ts: iso(0.5), tool: 'Bash', target: 'npm test -- billing', kind: 'run' }, { ts: iso(1), tool: 'Read', target: 'src/api/usage.ts', kind: 'read' }, { ts: iso(2), tool: 'TodoWrite', target: '', kind: 'task' }] },
-      { id: 's3', source: 'claude-code', title: 'Flaky auth tests', status: 'working', lastActivity: iso(0), startedAt: iso(12), turnAt: iso(2), lastPrompt: 'Find out why test/auth.test.ts fails 1 in 5 runs on CI and fix it', model: 'claude-sonnet-5-5', branch: 'claude/auth-flake', filesTouched: ['test/auth.test.ts'], toolCount: 14, live: true,
+      { id: 's3', source: 'claude-code', title: 'Flaky auth tests', status: 'working', alive: true, pid: 1594731, bgTasks: 1, statusNote: 'Waiting on Monitor: kit A rig build · STEP vendor-wasm-libc rc=0', lastActivity: iso(0), startedAt: iso(12), turnAt: iso(2), lastPrompt: 'Find out why test/auth.test.ts fails 1 in 5 runs on CI and fix it', model: 'claude-sonnet-5-5', branch: 'claude/auth-flake', filesTouched: ['test/auth.test.ts'], toolCount: 14, live: true,
         spark: [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 2, 4, 3, 2, 5, 4, 3, 6, 4],
         events: [{ ts: iso(0.2), tool: 'Bash', target: 'npx vitest run test/auth.test.ts --repeat 20', kind: 'run' }, { ts: iso(1), tool: 'Grep', target: 'setTimeout|Date.now', kind: 'search' }, { ts: iso(1.5), tool: 'Read', target: 'src/auth/session.ts', kind: 'read' }] },
       { id: 's2', source: 'claude-code', title: 'Docs refresh', status: 'waiting', statusNote: 'Claude needs your permission to use Bash', lastActivity: iso(3), startedAt: iso(20), spark: [0, 0, 1, 0, 2, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lastPrompt: 'Update the README for the new billing flow', filesTouched: ['README.md'], toolCount: 4, live: true, events: [{ ts: iso(3), tool: 'Read', target: 'README.md', kind: 'read' }] },
@@ -113,16 +132,17 @@ const state = {
 
 // ───────────────────────────────────────────── pages
 const stub = (ui) => `
-window.__SRC=${JSON.stringify(SAMPLE_SRC)};
+window.__APP=${JSON.stringify(pathToFileURL(path.join(ROOT, 'scripts/preview-app.html')).href)};window.__INS=${JSON.stringify(MOCK_INS)};window.__HOT=${JSON.stringify(MOCK_HOT)};window.__DISK=${JSON.stringify(MOCK_DISK)};
 window.__FILES=${JSON.stringify(FILES)};
 window.__KEY=${JSON.stringify(state.arch.builtAt)};
 function __list(m){
   if(m.q!==undefined){const q=m.q.toLowerCase();const mt=__FILES.filter(f=>f.toLowerCase().includes(q));return {type:'dir',key:__KEY,q:m.q,matches:mt,total:mt.length};}
   const d=m.path||'';const dirs=new Map();const files=[];
   for(const f of __FILES){if(d&&!f.startsWith(d+'/'))continue;const rest=d?f.slice(d.length+1):f;const i=rest.indexOf('/');if(i<0)files.push(rest);else{const n=rest.slice(0,i);dirs.set(n,(dirs.get(n)||0)+1);}}
-  return {type:'dir',key:__KEY,path:d,dirs:[...dirs].sort((a,b)=>a[0].localeCompare(b[0])),files:files.sort(),more:0};
+  const L=(n)=>{let h=7;for(const c of n)h=(h*31+c.charCodeAt(0))|0;return 40+Math.abs(h)%1500;};const ds=[...dirs].sort((a,b)=>a[0].localeCompare(b[0]));const fs2=files.sort();
+  return {type:'dir',key:__KEY,path:d,dirs:ds,dirLines:ds.map(([n,c])=>c*380+L(n)),files:fs2,fileLines:fs2.map((n)=>/\.(json|md)$/.test(n)?60:L(n)),more:0};
 }
-window.acquireVsCodeApi=()=>({postMessage(m){if(m&&m.type==='listDir')setTimeout(()=>window.postMessage(__list(m),'*'),0);if(m&&m.type==='readFile')setTimeout(()=>window.postMessage({type:'file',path:m.path,text:__SRC,hash:'h'},'*'),60);},getState(){return ${JSON.stringify(ui)}},setState(){}});`;
+window.acquireVsCodeApi=()=>({postMessage(m){if(m&&m.type==='listDir')setTimeout(()=>window.postMessage(__list(m),'*'),0);if(m&&m.type==='previewScan')setTimeout(()=>window.postMessage({type:'previewScan',found:[{url:'http://localhost:5173',title:'Acme · Pricing'},{url:'http://localhost:6006',title:'Storybook'}]},'*'),60);if(m&&m.type==='previewUrl')setTimeout(()=>window.postMessage({type:'previewUrl',url:m.url,external:__APP},'*'),60);if(m&&m.type==='insights')setTimeout(()=>window.postMessage({type:'insights',report:__INS,hotspots:__HOT},'*'),80);if(m&&m.type==='disk')setTimeout(()=>window.postMessage({type:'disk',report:__DISK},'*'),120);},getState(){return ${JSON.stringify(ui)}},setState(){}});`;
 
 function page(name, { mode = 'full', s = state, ui = { v4: true, view: 'files' }, after = '', width, look = 'dark' } = {}) {
   const html = `<!doctype html><html><head><meta charset=utf-8><style>${vscodeVars(look)}${codicons}${css}${width ? `html,body{width:${width}px;overflow:hidden}` : ''}</style></head>
@@ -206,16 +226,16 @@ await capture('02e-notifications', 'Notifications dropdown', 'The bell opens a d
 for (const [k, label] of [['usage', 'Claude usage'], ['sessions', 'Running sessions'], ['mcp', 'MCP servers']])
   await capture(`02f-pop-${k}`, `Popover · ${label}`, 'Click a tile in the Agents card for details.', 1680, 1000, { after: `setTimeout(()=>document.getElementById('t-${k}').click(),500);` }, 1200);
 await capture('02g-git-prs', 'Git · pull requests view', 'The Git card switches between changes, commits and pull requests every 30 s, or pick one from the dropdown.', 1680, 900, { after: "setTimeout(()=>{const s=document.getElementById('git-view');s.value='prs';s.dispatchEvent(new Event('change',{bubbles:true}));},500);" }, 1200);
-await capture('03a-editor-button', 'Codebase · Editor button', 'The Editor button on the Codebase card opens the editor on the most recently changed file.', 1680, 1000, {}, 1200);
-await capture('03b-code-file', 'Codebase · editor', 'Editor (or click a file): the Codebase card takes over the dashboard with the file editable next to the tree. Ctrl+S saves through VS Code. The blinking icon (or Esc) shrinks it back.', 1680, 1000, { after: "setTimeout(()=>document.getElementById('code-toggle').click(),700);" }, 1500);
-await capture('03d-editor-dirty', 'Codebase · editing', 'Unsaved edits are marked; Save (or Ctrl+S) writes through VS Code, and is refused if an agent changed the file meanwhile.', 1680, 1000, { after: "setTimeout(()=>document.querySelector('#b-code [data-file=\"src/billing/meter.ts\"]')?.click(),700);setTimeout(()=>{const t=document.querySelector('.ced-ta');t.focus();t.setRangeText('  // TODO: batch meter events per minute\\n', 0, 0, 'end');t.dispatchEvent(new Event('input'));},1100);" }, 1600);
-await capture('03c-code-map-full', 'Codebase · Map in focus mode', 'Map, List and Deps open full screen.', 1680, 1000, { after: "setTimeout(()=>document.querySelector('[data-view=\"map\"]')?.click(),700);" }, 1500);
+for (const [v, label, desc] of [['hot', 'Hotspots', 'Files that change most × are biggest (90 days): where review and refactoring pay off.'], ['insights', 'Insights', 'Languages, line health, largest files, TODO/FIXME, tests and how much agents change.'], ['disk', 'Disk', 'Ignored folders grouped by size: dependencies, build output, caches; the biggest packages; declared dependencies.']])
+  await capture(`03c-${v}`, `Codebase · ${label}`, desc, 1680, 1000, { after: `setTimeout(()=>document.querySelector('[data-view="${v}"]')?.click(),700);` }, 1500);
 await capture('15-daylight-agentmode', 'Daylight · Agent Mode width', 'Your setup: Daylight look, Agent Mode width.', 1100, 1000, { s: { ...state, theme: 'daylight', agentMode: true } }, 1400);
 await capture('15b-daylight-usage', 'Daylight · usage popover', '', 1100, 1000, { s: { ...state, theme: 'daylight', agentMode: true }, after: "setTimeout(()=>document.getElementById('t-usage').click(),600);" }, 1400);
 await capture('15c-daylight-sessions', 'Daylight · running sessions', '', 1100, 1000, { s: { ...state, theme: 'daylight', agentMode: true }, after: "setTimeout(()=>document.getElementById('t-sessions').click(),600);" }, 1400);
+await capture('16-preview-mode', 'Preview mode', 'The app (your dev server, detected automatically) takes the screen; agents shrink to a rail of small robots, icons and numbers. It reloads after agents edit files.', 1680, 1000, { ui: { v4: true, view: 'files', pv: true } }, 1600);
+await capture('16b-preview-mobile', 'Preview mode · mobile width', '', 1680, 1000, { ui: { v4: true, view: 'files', pv: true, pvDev: 'mobile' } }, 1600);
+await capture('17-layout-edit', 'Customize layout', 'Drag widgets by their bar between columns, hide or show them; the layout is saved.', 1680, 1100, { after: "setTimeout(()=>document.querySelector('[data-layout-edit=\"1\"]').click(),600);setTimeout(()=>document.querySelector('[data-w-toggle=\"d-todo\"]').click(),900);" }, 1500);
 await capture('02d-empty', 'No agents yet', 'First run: free slots on the stage and a launch button.', 1680, 1100, { s: { ...state, agents: { ...state.agents, sessions: [] }, usage: undefined } }, 1200);
 await capture('03-files-search', 'Files · search', 'The filter searches every tracked file path (extension side, so it scales to huge repos).', 1680, 1000, { ui: { v4: true, view: 'files', q: 'stripe' } });
-await capture('04-map', 'Codebase Map', 'The visual tree is still one click away (⌘ Map).', 1680, 1100, { ui: { v4: true, view: 'map' } });
 await capture('05-break-picker', 'Take a break · picker', 'Pick a length (or type one) and an exit effect.', 1680, 900, { after: "setTimeout(()=>{document.querySelector('[data-brk-open]').click();document.querySelector('[data-brk-min=\"10\"]').click();document.querySelector('[data-brk-fx=\"blackhole\"]').click();},300);" });
 for (const [fx, label, t] of [['blackhole', 'Black hole', 4200], ['shatter', 'Shatter', 3600], ['warp', 'Warp', 3000]])
   await capture(`06-break-${fx}`, `Break · ${label}`, 'The calm countdown that follows the effect, with rotating reminders and what is waiting for you.', 1680, 1000, { after: startBreak(fx) }, t);

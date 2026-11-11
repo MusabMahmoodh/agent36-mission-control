@@ -266,3 +266,6 @@ body[data-theme='vscode'] .code-toggle.blink { color: var(--vscode-focusBorder);
 body[data-theme='vscode'] .ced-ta { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size, 13px); color: var(--vscode-editor-foreground); caret-color: var(--vscode-editorCursor-foreground, var(--vscode-foreground)); }
 body[data-theme='vscode'] .ced-ta::selection { background: var(--vscode-editor-selectionBackground); }
 body[data-theme='vscode'] .ced-gutter { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size, 13px); color: var(--vscode-editorLineNumber-foreground); border-right-color: transparent; }
+body[data-theme='vscode'] .hot-bar i { background: linear-gradient(90deg, color-mix(in srgb, var(--vscode-charts-yellow) 60%, transparent), var(--vscode-charts-red)); }
+body[data-theme='vscode'] .lbar i, body[data-theme='vscode'] .dg-bar i, body[data-theme='vscode'] .dg-ib i { background: var(--vscode-charts-blue); }
+body[data-theme='vscode'] .ins { border-radius: 4px; }

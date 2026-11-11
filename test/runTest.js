@@ -7,6 +7,8 @@ const { runTests } = require('@vscode/test-electron');
   const root = path.resolve(__dirname, '..');
   try {
     await runTests({
+      // VSCODE_TEST_VERSION pins the VS Code build (e.g. 1.145.3); default: latest stable
+      version: process.env.VSCODE_TEST_VERSION || undefined,
       extensionDevelopmentPath: root,
       extensionTestsPath: path.join(__dirname, 'suite.js'),
       extensionTestsEnv: { AGENT36_EVENTS_FILE: path.join(os.tmpdir(), 'agent36-test-events.jsonl') },

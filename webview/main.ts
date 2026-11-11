@@ -5,10 +5,13 @@ import { renderCode } from './widgets/code';
 import { renderDeploys, renderPRs } from './widgets/delivery';
 import { renderInbox, renderNotifCenter, renderNotifPop } from './widgets/inbox';
 import { onDirListing } from './widgets/files';
+import { onInsights, rescanDisk } from './widgets/insights';
 import { breakPopover, syncBreak } from './breakfx';
-import { closePop, deckShell, openPop, renderDeck, rotateDeck, setGitView, tickClocks } from './widgets/deck';
+import { closePop, deckShell, openPop, renderDeck, tickClocks, tickRotation, touchGit } from './widgets/deck';
 import { syncNative } from './native';
-import { isCodeFull, onFile, onSaved, openEditor, openInViewer, renderViewer, saveFile, setCodeFull } from './codefocus';
+import { isCodeFull, setCodeFull } from './codefocus';
+import { isEditing, resetLayout, syncLayout, toggleEdit, toggleWidget } from './layout';
+import { go as pvGo, isPreview, onPreviewMessage, previewShell, reloadFrame, renderPreview, scan as pvScan, setPreview } from './preview';
 
 const app = document.getElementById('app')!;
 let S: MissionState | undefined;
@@ -31,9 +34,9 @@ const SHORTCUTS: [string, string][] = [
 
 // ─────────────────────────────────────────── shell
 const CODE_CARD = `<section class="card w-code" id="w-code">
-  <div class="card-head"><span class="ico"><i class="codicon codicon-list-tree"></i></span><h2>Codebase</h2><div class="head-extra" id="h-code"></div><button class="btn xs code-toggle" id="code-toggle" data-code-toggle="1" title="Open the editor: the codebase takes the whole dashboard"><i class="codicon codicon-edit"></i> Editor</button></div>
+  <div class="card-head"><span class="ico"><i class="codicon codicon-list-tree"></i></span><h2>Codebase</h2><div class="head-extra" id="h-code"></div><button class="btn icon code-toggle" id="code-toggle" data-code-toggle="1" title="Expand the codebase"><i class="codicon codicon-screen-full"></i></button></div>
   <div class="code-tools"><input id="code-q" placeholder="⌕ Filter folders & files…" value="${esc(ui.q)}" /><div class="tsum" id="s-code"></div></div>
-  <div class="code-main"><div class="card-body" id="b-code"></div><div class="code-ed" id="code-ed"></div></div>
+  <div class="code-main"><div class="card-body" id="b-code"></div></div>
 </section>`;
 
 function cmdbar() {
@@ -61,6 +64,7 @@ function shell() {
       <div class="hud-actions" id="actions"></div>
     </header>
     ${deckShell(CODE_CARD)}
+    ${previewShell()}
     <div class="npop hidden" id="npop"><div class="npop-head" id="npop-head"></div><div id="npop-filters"></div><div class="npop-list" id="npop-list"></div></div>
     ${breakPopover()}
     <footer class="foot" id="foot"></footer>
@@ -131,6 +135,8 @@ function renderHeader(s: MissionState) {
     [
       cmd('<i class="codicon codicon-add"></i> Agent', 'agent36.newAgent', [], 'primary', 'Launch an agent (Ctrl+Alt+N)'),
       MODE === 'full' ? cmd(s.agentMode ? '<i class="codicon codicon-layout"></i> Agent Mode: On' : '<i class="codicon codicon-layout"></i> Agent Mode', 'agent36.toggleAgentMode', [], s.agentMode ? 'on' : '', 'Dashboard · agent · terminal layout (Ctrl+Alt+A)') : '',
+      MODE === 'full' ? `<button class="btn ${ui.pv ? 'on' : ''}" data-pv="1" title="Preview your app while agents work (the browser takes the screen)"><i class="codicon codicon-browser"></i> Preview</button>` : '',
+      MODE === 'full' ? `<button class="btn icon ${isEditing() ? 'on' : ''}" data-layout-edit="${isEditing() ? '0' : '1'}" title="Customize layout: hide, show and move widgets"><i class="codicon codicon-layout-panel"></i></button>` : '',
       MODE === 'compact' ? cmd('<i class="codicon codicon-screen-full"></i>', 'agent36.openDashboard', [], 'icon', 'Open full dashboard') : '',
       MODE === 'full'
         ? `<button class="btn icon bell" data-notif-pop="1" title="Notifications">${unread ? '<i class="codicon codicon-bell-dot"></i>' : '<i class="codicon codicon-bell"></i>'}${unread ? `<b class="bubble">${unread}</b>` : ''}</button>`
@@ -194,7 +200,8 @@ function render() {
     renderHeader(S);
     renderDeck(S);
     renderCode(S);
-    renderViewer(S);
+    syncLayout(S.deckLayout);
+    renderPreview(S);
     if (!document.getElementById('npop')?.classList.contains('hidden')) renderNotifPop(S);
   } else {
     ensureWidgets(S.layout);
@@ -218,10 +225,13 @@ window.addEventListener('message', (e) => {
   const m = e.data;
   if (m?.type === 'focusCmd') {
     (document.getElementById('cb-input') as HTMLInputElement | null)?.focus();
-  } else if (m?.type === 'file') {
-    onFile(m);
-  } else if (m?.type === 'saved') {
-    onSaved(m);
+  } else if (m?.type === 'previewScan' || m?.type === 'previewUrl') {
+    onPreviewMessage(m);
+  } else if (m?.type === 'insights' || m?.type === 'disk') {
+    onInsights(m, () => {
+      invalidate('b-code');
+      if (S) renderCode(S);
+    });
   } else if (m?.type === 'dir') {
     onDirListing(m, () => {
       invalidate('b-code');
@@ -241,7 +251,7 @@ const toggleHelp = (show?: boolean) => document.getElementById('help')?.classLis
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement | SVGElement>(
-    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-code-toggle],[data-file-open],[data-ced-close],[data-ced-save],[data-ced-reload]',
+    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-code-toggle],[data-disk-rescan],[data-w-toggle],[data-layout-edit],[data-layout-reset],[data-pv],[data-pv-reload],[data-pv-auto],[data-pv-ext],[data-pv-exit],[data-pv-dev],[data-pv-go],[data-pv-scan]',
   );
   // clicks outside a dropdown / popover close it
   const pop = document.getElementById('npop');
@@ -256,21 +266,39 @@ document.addEventListener('click', (e) => {
   const d = el.dataset;
   if (d.cmd) post({ type: 'run', command: d.cmd, args: JSON.parse(d.args || '[]') });
   else if (d.url) post({ type: 'openUrl', url: d.url });
-  else if (d.file && MODE === 'full' && el.closest('#w-code')) openInViewer(d.file); // files in the Codebase card open in the viewer
-  else if (d.file) post({ type: 'openFile', path: d.file });
-  else if (d.fileOpen) post({ type: 'openFile', path: d.fileOpen });
-  else if (d.codeToggle) {
-    if (isCodeFull()) setCodeFull(false);
-    else if (S) openEditor(S);
+  else if (d.file) post({ type: 'openFile', path: d.file }); // native VS Code editor
+  else if (d.codeToggle) setCodeFull(!isCodeFull());
+  else if (d.diskRescan) rescanDisk();
+  else if (d.wToggle) toggleWidget(d.wToggle);
+  else if (d.layoutEdit !== undefined) {
+    toggleEdit(d.layoutEdit === "1");
+    render();
   }
-  else if (d.cedSave) saveFile();
-  else if (d.cedReload) {
-    const p = d.cedReload;
-    openInViewer(p);
+  else if (d.layoutReset) resetLayout();
+  else if (d.pv) {
+    setPreview(!isPreview());
+    render();
   }
-  else if (d.cedClose) {
-    setCodeFull(false, true);
-    setCodeFull(true); // keep the focus view, drop the file
+  else if (d.pvExit) {
+    setPreview(false);
+    render();
+  }
+  else if (d.pvReload) reloadFrame();
+  else if (d.pvAuto) {
+    ui.pvAuto = ui.pvAuto === false;
+    saveUi();
+    render();
+  }
+  else if (d.pvDev) {
+    ui.pvDev = d.pvDev;
+    saveUi();
+    render();
+  }
+  else if (d.pvGo) pvGo(d.pvGo);
+  else if (d.pvScan) pvScan();
+  else if (d.pvExt) {
+    const u = (document.getElementById('pv-url') as HTMLInputElement | null)?.value || ui.pvUrl;
+    if (u) post({ type: 'run', command: 'simpleBrowser.show', args: [u] });
   }
   else if (d.reveal) post({ type: 'reveal', path: d.reveal });
   else if (d.term) post({ type: 'focusTerminal', name: d.term });
@@ -343,6 +371,11 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('submit', (e) => {
   const form = e.target as HTMLFormElement;
+  if (form.id === 'pv-bar') {
+    e.preventDefault();
+    pvGo((document.getElementById('pv-url') as HTMLInputElement).value);
+    return;
+  }
   if (form.id === 'todo-form') {
     e.preventDefault();
     const t = document.getElementById('todo-input') as HTMLInputElement;
@@ -377,7 +410,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const t = e.target as HTMLElement;
   if (t.id === 'git-view') {
-    setGitView((t as HTMLSelectElement).value);
+    touchGit((t as HTMLSelectElement).value);
     render();
     return;
   }
@@ -395,6 +428,11 @@ document.addEventListener('keydown', (e) => {
     document.getElementById('npop')?.classList.add('hidden');
     closePop();
     if (isCodeFull() && !typing) setCodeFull(false);
+    else if (isEditing()) toggleEdit(false);
+    else if (isPreview() && !typing) {
+      setPreview(false);
+      render();
+    }
     (document.activeElement as HTMLElement | null)?.blur();
   } else if (!typing && e.key === '/' && input) {
     e.preventDefault();
@@ -408,9 +446,13 @@ document.addEventListener('keydown', (e) => {
 
 setInterval(render, 20000); // refresh relative times
 setInterval(tickClocks, 1000);
-// the Git card view and the usage tile rotate every 30 seconds
+// the Git card view and the usage tile rotate on their own timers (see tickRotation)
 setInterval(() => {
-  rotateDeck(S);
-  render();
-}, 30_000);
+  if (tickRotation(S)) render();
+}, 1000);
+// interacting with the Git card holds its current view
+for (const ev of ['pointerdown', 'wheel', 'keydown'])
+  document.addEventListener(ev, (e) => {
+    if ((e.target as Element | null)?.closest?.('#d-git')) touchGit();
+  }, { passive: true });
 post({ type: 'ready' });

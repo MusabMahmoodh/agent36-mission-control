@@ -21,6 +21,7 @@ export function deckShell(codeCard: string) {
     <aside class="colL">
       ${card('d-git', '<i class="codicon codicon-source-control"></i>', 'Git')}
       ${card('d-deploys', '<i class="codicon codicon-rocket"></i>', 'Deployments')}
+      ${card('d-sys', '<i class="codicon codicon-pulse"></i>', 'System')}
       ${card('rail', '<i class="codicon codicon-bell"></i>', 'Notifications', '', 'bell-card')}
       ${card('d-todo', '<i class="codicon codicon-checklist"></i>', 'Todo')}
     </aside>
@@ -44,33 +45,56 @@ export function deckShell(codeCard: string) {
 }
 
 // ─────────────────────────────────────────── rotation
-const GIT_VIEWS = ['changes', 'commits', 'prs'] as const;
+// The Git card cycles Pull requests (30 s, they matter most) → Changes (20 s) → Commits (20 s).
+// It holds still while hovered, and for a minute after the user clicks, scrolls or picks a view.
+const GIT_VIEWS = ['prs', 'changes', 'commits'] as const;
 type GitView = (typeof GIT_VIEWS)[number];
-let gitView: GitView = 'changes';
-let gitPinnedUntil = 0;
+const GIT_SECS: Record<GitView, number> = { prs: 30, changes: 20, commits: 20 };
+let gitView: GitView = 'prs';
+let gitSince = Date.now();
+let gitTouched = 0;
 let usageIdx = 0;
+let usageSince = Date.now();
 
-/** Called every 30 s: cycle the Git card view and the usage tile (paused while the user is looking at them). */
-export function rotateDeck(s: MissionState | undefined) {
-  if (!s) return;
-  const hovering = (id: string) => !!document.getElementById(id)?.matches(':hover');
-  if (Date.now() > gitPinnedUntil && !hovering('d-git')) {
-    const views = GIT_VIEWS.filter((v) => v !== 'prs' || s.git.prs.length);
-    gitView = views[(views.indexOf(gitView) + 1) % views.length] ?? 'changes';
+const hovering = (id: string) => !!document.getElementById(id)?.matches(':hover');
+
+/** Called every second; returns true when something rotated (caller re-renders). */
+export function tickRotation(s: MissionState | undefined): boolean {
+  if (!s) return false;
+  const now = Date.now();
+  let changed = false;
+  const views = GIT_VIEWS.filter((v) => v !== 'prs' || s.git.prs.length);
+  if (!views.includes(gitView)) {
+    gitView = views[0];
+    gitSince = now;
+    changed = true;
+  }
+  const paused = hovering('d-git') || now - gitTouched < 60_000;
+  if (paused) gitSince = now;
+  else if (now - gitSince >= GIT_SECS[gitView] * 1000 && views.length > 1) {
+    gitView = views[(views.indexOf(gitView) + 1) % views.length];
+    gitSince = now;
+    changed = true;
   }
   const n = s.usage?.plan?.limits.length ?? 0;
-  if (n && !hovering('t-usage')) usageIdx = (usageIdx + 1) % n;
+  if (n > 1 && !hovering('t-usage') && now - usageSince >= 20_000) {
+    usageIdx = (usageIdx + 1) % n;
+    usageSince = now;
+    changed = true;
+  }
+  return changed;
 }
 
-/** The user picked a Git view: keep it for two minutes before rotating again. */
-export function setGitView(v: string) {
-  if ((GIT_VIEWS as readonly string[]).includes(v)) gitView = v as GitView;
-  gitPinnedUntil = Date.now() + 120_000;
+/** Any click / scroll / pick inside the Git card pauses its rotation for a minute. */
+export function touchGit(v?: string) {
+  if (v && (GIT_VIEWS as readonly string[]).includes(v)) gitView = v as GitView;
+  gitTouched = Date.now();
+  gitSince = Date.now();
 }
 
 // ─────────────────────────────────────────── helpers
 const PALETTE = ['#fb923c', '#34d399', '#818cf8', '#f472b6', '#22d3ee', '#facc15'];
-function hue(id: string) {
+export function hue(id: string) {
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
   return PALETTE[Math.abs(h) % PALETTE.length];
@@ -112,7 +136,7 @@ function sparkSvg(key: string, values: number[], w = 120, h = 28, color = 'var(-
 }
 
 
-function activeSessions(s: MissionState) {
+export function activeSessions(s: MissionState) {
   return s.agents.sessions.filter((x) => x.status !== 'done' || Date.now() - Date.parse(x.lastActivity) < 6 * 3600_000);
 }
 
@@ -171,11 +195,10 @@ function renderGit(s: MissionState) {
   const add = s.files.reduce((a, f) => a + f.added, 0);
   const del = s.files.reduce((a, f) => a + f.removed, 0);
   const byAgents = s.files.filter((f) => f.byAgent).length;
-  if (gitView === 'prs' && !g.prs.length && !g.needsAuth && g.provider !== 'none') gitView = 'changes';
   const opt = (v: GitView, label: string) => `<option value="${v}" ${gitView === v ? 'selected' : ''}>${label}</option>`;
   setHtml(
     'h-d-git',
-    `<select class="dsel" id="git-view" title="Show (switches every 30 s)">${opt('changes', `Changes${changes ? ` · ${changes}` : ''}`)}${opt('commits', 'Commits')}${opt('prs', `Pull requests${g.prs.length ? ` · ${g.prs.length}` : ''}`)}</select>${cmd('<i class="codicon codicon-refresh"></i>', 'git.fetch', [], 'xs icon', 'Fetch')}${cmd('<i class="codicon codicon-source-control"></i>', 'workbench.view.scm', [], 'xs icon', 'Open Source Control')}`,
+    `<select class="dsel" id="git-view" title="Pull requests show for 30 s, changes and commits for 20 s. Hover or click to hold.">${opt('changes', `Changes${changes ? ` · ${changes}` : ''}`)}${opt('commits', 'Commits')}${opt('prs', `Pull requests${g.prs.length ? ` · ${g.prs.length}` : ''}`)}</select>${cmd('<i class="codicon codicon-refresh"></i>', 'git.fetch', [], 'xs icon', 'Fetch')}${cmd('<i class="codicon codicon-source-control"></i>', 'workbench.view.scm', [], 'xs icon', 'Open Source Control')}`,
   );
   if (!g.branch) {
     setHtml('b-d-git', `<div class="empty sm">Not a git repository.</div>`);
@@ -316,7 +339,7 @@ function renderTodo(s: MissionState) {
 }
 
 // ─────────────────────────────────────────── center: the agents stage
-function robotSvg(state: string) {
+export function robotSvg(state: string) {
   return `<svg class="bot-svg" viewBox="0 0 120 150" aria-hidden="true">
     <ellipse class="bot-shadow" cx="60" cy="140" rx="30" ry="5"/>
     <g class="orbit back"><ellipse cx="60" cy="112" rx="50" ry="11"/></g>
@@ -348,10 +371,15 @@ function toastText(e: AgentEvent) {
 }
 
 /** Toasts above a robot: what it is doing now, and the step before. */
-function toasts(a: AgentSession) {
+export function toasts(a: AgentSession) {
   if (a.status === 'waiting')
     return `<div class="toasts"><div class="toast warn" data-sel="${esc(a.id)}"><i class="codicon codicon-bell-dot"></i><span>${esc((a.statusNote || 'Needs you').slice(0, 48))}</span></div></div>`;
-  if (a.status !== 'working' || !a.events.length) return '';
+  if (a.status !== 'working') return '';
+  if (a.bgTasks && a.statusNote) {
+    const latest = a.events[0];
+    return `<div class="toasts">${latest ? `<div class="toast prev k-${latest.kind}"><i class="codicon codicon-${KIND_ICON[latest.kind]}"></i><b>${VERB[latest.kind][1]}</b><span>${esc(toastText(latest))}</span></div>` : ''}<div class="toast now bgw" title="${esc(a.statusNote)}"><i class="codicon codicon-watch"></i><span>${esc(a.statusNote.slice(0, 60))}</span></div></div>`;
+  }
+  if (!a.events.length) return '';
   const [now, prev] = a.events;
   const t = (e: AgentEvent, cls: string) =>
     `<div class="toast ${cls} k-${e.kind}" title="${esc(`${e.tool} ${e.target}`)}"><i class="codicon codicon-${KIND_ICON[e.kind]}"></i><b>${e.kind === 'other' ? esc(e.tool) : VERB[e.kind][cls === 'now' ? 0 : 1]}</b><span>${esc(toastText(e))}</span></div>`;
@@ -405,7 +433,8 @@ function renderTiles(s: MissionState) {
   const ss = s.agents.sessions;
   const working = ss.filter((x) => x.status === 'working').length;
   const waiting = ss.filter((x) => x.status === 'waiting').length;
-  const running = ss.filter((x) => x.status === 'working' || x.status === 'waiting');
+  const running = ss.filter((x) => (x.alive && x.status !== 'done') || x.status === 'working' || x.status === 'waiting');
+  const busy = running.filter((x) => x.status === 'working' || x.status === 'waiting').length;
   const total = new Array(20).fill(0);
   for (const a of ss) (a.spark ?? []).forEach((v, i) => (total[i] += v));
   const tile = (ico: string, value: string, label: string, foot: string, tone = '', attrs = '') =>
@@ -423,7 +452,7 @@ function renderTiles(s: MissionState) {
         '<i class="codicon codicon-robot"></i>',
         `${running.length}`,
         `Running session${running.length === 1 ? '' : 's'}`,
-        running.length ? esc(running.map((a) => a.title).join(' · ').slice(0, 60)) : '<span class="dim">none right now</span>',
+        running.length ? `${busy} busy · ${running.length - busy} idle` : '<span class="dim">none right now</span>',
         waiting ? 'warn' : '',
         'data-pop="sessions" id="t-sessions" title="Show running sessions"',
       ),
@@ -451,6 +480,8 @@ function liveView(a: AgentSession, s: MissionState) {
   const ev = currentEvent(a);
   if (a.status === 'waiting')
     return `<div class="lv lv-wait"><div class="lv-ic">!</div><div><b>Waiting for you</b><p>${esc(a.statusNote || 'The agent needs your input.')}</p>${cmd('Open session', 'claude-vscode.editor.open', [a.id], 'primary xs')}</div></div>`;
+  if (a.status === 'working' && a.bgTasks && a.statusNote)
+    return `<div class="lv lv-search"><div class="radar"><i></i><b></b></div><div><b>Waiting on background work</b><p>${esc(a.statusNote.replace(/^Waiting on /, ''))}</p><p class="dim">Claude ended its turn and will continue when the task reports back.</p></div></div>`;
   if (a.status !== 'working' || !ev)
     return `<div class="lv lv-idle"><div class="lv-h"><span class="dim">Last reply</span><span class="time">${ago(a.lastActivity)} ago</span></div><p>${esc(a.lastMessage || a.lastPrompt || 'No messages yet.')}</p></div>`;
   const name = ev.target.split('/').pop() || ev.target;
@@ -616,10 +647,10 @@ function sessionsHtml(s: MissionState) {
   return list
     .map((a) => {
       const ev = currentEvent(a);
-      const what = a.status === 'waiting' ? `<b class="warn">${esc(a.statusNote || 'Needs you')}</b>` : a.status === 'working' && ev ? `${VERB[ev.kind][0]} <span class="mono">${esc(toastText(ev))}</span>` : a.status === 'idle' ? 'waiting for your next prompt' : `finished ${ago(a.lastActivity)} ago`;
+      const what = a.status === 'waiting' ? `<b class="warn">${esc(a.statusNote || 'Needs you')}</b>` : a.status === 'working' && a.bgTasks && a.statusNote ? `<i class="codicon codicon-watch"></i> ${esc(a.statusNote)}` : a.status === 'working' && ev ? `${VERB[ev.kind][0]} <span class="mono">${esc(toastText(ev))}</span>` : a.status === 'idle' ? 'waiting for your next prompt' : `finished ${ago(a.lastActivity)} ago`;
       return `<div class="psess ${a.status}" style="--bot:${hue(a.id)}" data-pick-session="${esc(a.id)}" title="Show in the agent panel and open in Claude Code">
         <span class="av sm">${glyph(a.id)}</span>
-        <span class="psess-m"><b>${esc(a.title)}</b><small>${what}</small></span>
+        <span class="psess-m"><b>${esc(a.title)}</b><small>${what}${a.alive ? ` · pid ${a.pid}` : ''}</small></span>
         <span class="spill ${a.status === 'working' ? 'live' : a.status === 'waiting' ? 'warn' : 'mute'}">${a.status === 'working' ? 'Working' : a.status === 'waiting' ? 'Needs you' : a.status === 'idle' ? 'Idle' : 'Done'}</span>
       </div>`;
     })
@@ -661,9 +692,47 @@ export function renderPop(s: MissionState) {
   if (b) b.innerHTML = body;
 }
 
+// ─────────────────────────────────────────── system
+const gb = (b: number) => `${(b / 1073741824).toFixed(b >= 10 * 1073741824 ? 0 : 1)} GB`;
+function upFor(secs: number) {
+  if (secs >= 86400) return `${Math.floor(secs / 86400)}d ${Math.floor((secs % 86400) / 3600)}h`;
+  if (secs >= 3600) return `${Math.floor(secs / 3600)}h ${Math.floor((secs % 3600) / 60)}m`;
+  return `${Math.max(1, Math.floor(secs / 60))}m`;
+}
+
+function renderSystem(s: MissionState) {
+  const y = s.system;
+  setHtml('h-d-sys', y ? `<span class="count" title="${esc(y.host)}">${esc(y.platform)} · ${y.cores} cores</span>` : '');
+  if (!y) {
+    setHtml('b-d-sys', `<div class="empty sm"><div class="scan"></div></div>`);
+    return;
+  }
+  const tone = (p: number) => (p >= 90 ? 'bad' : p >= 75 ? 'warn' : '');
+  const meter = (label: string, pct: number, value: string, hist: number[], key: string) =>
+    `<div class="sysm ${tone(pct)}"><div class="sysm-h"><span>${label}</span><b>${value}</b></div><div class="sysm-b"><span class="ubar"><i style="width:${pct}%"></i></span><span class="sysm-s">${sparkSvg(key, hist.length > 1 ? hist : [0, ...hist], 90, 18, pct >= 90 ? 'var(--red)' : pct >= 75 ? 'var(--amber)' : 'var(--cyan)')}</span></div></div>`;
+  const diskPct = y.disk ? Math.round((1 - y.disk.free / y.disk.total) * 100) : 0;
+  const agentMem = y.procs.reduce((a, p) => a + p.memMB, 0);
+  setHtml(
+    'b-d-sys',
+    `${meter('CPU', y.cpu, `${y.cpu}%`, y.cpuHist, 'cpu')}
+    ${meter('Memory', y.memPct, `${gb(y.memUsed)} / ${gb(y.memTotal)}`, y.memHist, 'mem')}
+    ${y.disk ? `<div class="sysm ${tone(diskPct)}"><div class="sysm-h"><span>Disk</span><b>${gb(y.disk.free)} free</b></div><div class="sysm-b"><span class="ubar"><i style="width:${diskPct}%"></i></span><span class="sysm-s dim">of ${gb(y.disk.total)}</span></div></div>` : ''}
+    <div class="sys-meta">${y.load ? `<span title="load average 1 / 5 / 15 min">load ${y.load.join(' · ')}</span>` : ''}<span>up ${upFor(y.uptime)}</span><span title="this extension's memory">ext ${y.extMB} MB</span></div>
+    ${
+      y.procs.length
+        ? `<div class="sys-ph"><span>Agent processes</span><span class="dim">${y.procs.length} · ${agentMem >= 1024 ? `${(agentMem / 1024).toFixed(1)} GB` : `${agentMem} MB`}</span></div>${y.procs
+            .slice(0, 6)
+            .map((p) => `<div class="mrow sysp" title="pid ${p.pid} · up ${upFor(p.upSecs)}"><i class="codicon codicon-robot"></i><span class="mtxt">${esc(p.name)}${p.session ? ` <small class="inl">${esc(p.session)}</small>` : ''}</span><span class="dim">${p.cpu.toFixed(0)}%</span><span>${p.memMB >= 1024 ? `${(p.memMB / 1024).toFixed(1)} GB` : `${p.memMB} MB`}</span></div>`)
+            .join('')}`
+        : `<div class="dim sys-none">${y.platform.startsWith('Windows') ? 'Process list is available on Linux, macOS and WSL.' : 'No agent processes running.'}</div>`
+    }`,
+  );
+}
+
 // ─────────────────────────────────────────── entry
 export function renderDeck(s: MissionState) {
   renderGit(s);
+  renderSystem(s);
   renderDeploysMini(s);
   renderNotifsMini(s);
   renderTodo(s);

@@ -58,13 +58,25 @@ The full dashboard has three columns (two below 1320px, such as in Agent Mode, a
   - status and a live **elapsed timer** for the current prompt, plus **Open** to jump into the session
   - a **live view** of what it is doing right now: an editor with lines being typed for edits, a scanning highlight for reads, a terminal typing the command for runs, a radar for searches
   - its **plan**: the steps from TodoWrite / TaskCreate with a progress bar, `Step 3 / 5`, the last edited file with `+/−`, and a tool-calls-per-minute chart
-  - then the **Codebase** card. The Files tree fits the column; **Map / List / Deps** the **Editor** button, or clicking a file expands it to the whole dashboard with an **editor** next to the tree: edit, then **Save** or Ctrl+S (it saves through VS Code, so undo and format-on-save work; if an agent changed the file since you opened it, the save is refused and **Reload** loads the current version). **Open** opens the file in a VS Code editor, **Diff** shows its changes. The blinking icon at the top right, or Esc, shrinks it back; unsaved edits are kept until you close the file.
+  - then the **Codebase** card (see below). Files always open in a normal VS Code editor. **Hotspots**, **Insights** and **Disk** expand the card to the whole dashboard; the blinking icon at the top right, or Esc, shrinks it back.
 - **Notifications dropdown**: the 🔔 in the header opens every notification with filters and one-click actions.
 - **Claude usage**: the same limits Claude Code's `/usage` shows (session, weekly, weekly per model) with reset times, read from Claude Code's cache in `~/.claude.json` and labeled with when Claude Code last fetched them. Below, token counts (input + output + cache writes) for the current window and the last 7 days, with a daily chart, from local transcripts across all projects.
 
+## ◫ Preview mode
+
+**Preview** in the header turns the dashboard into a browser for your app: it finds a dev server answering on common ports (3000, 5173, 8000, 8080…) or takes any URL, and loads it through VS Code's port forwarding, so it works in WSL and remote windows too. Switch between desktop, tablet and mobile widths, reload, or hand off to the Simple Browser. With **Auto-reload** on, the page reloads shortly after an agent edits a file. Everything else becomes a narrow side rail: small robots with what each agent is doing, and icon + number tiles for running sessions, pull requests, deploy status, notifications, changes, usage, CPU and MCP. Esc or **Dashboard** goes back.
+
+## ⊞ Customize the layout
+
+The layout button in the header puts every widget in edit mode: drag a widget by its bar to reorder it or move it to another column, and use the eye to hide or show it. Hidden widgets are listed in the banner. **Reset** restores the default. The layout is saved for every window.
+
+## ▦ System
+
+The System card (left column) shows CPU and memory with 2-minute sparklines, disk free on the workspace volume, load average, uptime and this extension's memory, and lists coding-agent processes (claude, codex, gemini, aider…) with their CPU and memory, labelled with the session they run. In WSL the numbers are the Linux VM's. The process list needs `ps` (Linux, macOS, WSL).
+
 ## ⬡ Agents
 
-- **Sessions**: every Claude Code session whose working directory is this workspace (or a worktree of it). Status is derived from the transcript:
+- **Sessions**: every Claude Code session whose working directory is this workspace (or a worktree of it). Running sessions come from Claude Code's own process registry (`~/.claude/sessions`), so every open session is listed even before it writes to its transcript, and its busy / idle state is Claude's own. A session whose turn ended but that is waiting on background work it started (a `run_in_background` command, a Monitor, a background agent) counts as working, with what it is waiting on and the latest event. Otherwise status is derived from the transcript:
   - **WORKING**: mid-turn and active within the last 10 minutes
   - **NEEDS YOU**: a permission prompt or notification fired (requires hooks)
   - **IDLE**: the turn finished; Claude is waiting for your next prompt
@@ -91,11 +103,12 @@ Type a task and press <kbd>Enter</kbd>. Choose where it runs:
 Four views of the same model: every tracked file, overlaid with live changes.
 
 - **Files** (default): an explorer-style file tree of every tracked file (`git ls-files`, so gitignored files stay out). Folders load one at a time from the extension, so a 60k-file monorepo costs nothing until you open a folder. Changed files are amber with their `M/A/D/U` status and `+/−`, agent edits are magenta with an **AGENT** tag, files touched in the last two minutes glow, and folders show a badge with the number of changes inside. Folders with changes open automatically. Click a file to open it, ↗ to reveal a folder in the Explorer. The filter searches every file path.
-- **Map**: a tidy tree drawn left to right. Node size reflects file count. Amber means changed, a cyan pulse means touched in the last 15 minutes, and a magenta halo means an agent is editing. Changed files hang off their folder with `+/−`. Click a folder to expand or collapse it; click a file to open it.
-- **List**: a compact tree with heat bars, `→ imports ← used-by` badges on modules, and **Active / All** filters.
-- **Deps**: the module dependency graph (force-directed). Arrows are imports; hot modules glow.
+- **Line health**: every file in the tree shows its line count (amber from 400 lines, red from 1,000, code files only); folders show their total.
+- **Hotspots**: files ranked by change frequency × size over the last 90 days of git history, with lines, commits, churn, authors (a single author is flagged as a knowledge risk), the share of commits made by coding agents (author or Co-Authored-By), and when it last changed.
+- **Insights**: total size, line-health distribution, agents' share of commits and the files they change most, languages, largest files, TODO / FIXME markers, and how much of the code is tests.
+- **Disk**: ignored folders and files grouped into Dependencies, Build output, Caches, Logs & data and Secrets & env with their sizes (measured with `du` on Linux/macOS/WSL), the biggest packages inside the largest dependency folders (node_modules, Python site-packages), and every dependency manifest in the repository with its dependency counts. **Rescan** measures again (results are cached for 10 minutes).
 
-The filter box searches all file paths in Files and matches folder and file paths in Map and List. Import analysis understands TypeScript/JavaScript (relative and `@/` aliases), Python and **Jac**. Other languages appear as modules without edges.
+The filter box searches all file paths.
 
 ## ☕ Breaks
 
@@ -111,6 +124,7 @@ Supervising agents is sustained attention. Mission Control nudges you to step aw
 - The other editor groups are hidden while the break runs; the dashboard shows a calm countdown, rotating (mildly funny) reminders, and how many agents are still working. **+5 min** extends it, **I'm back** ends it.
 - Pop-up notifications are held during a break. The inbox keeps collecting.
 - When the break ends, everything **reassembles** (shards fly back, the black hole spits the dashboard out) and a **Welcome back** banner summarizes what happened: new notifications, failures, agents that need you.
+- **Reminder interval**: set it right in the break picker ("Remind me every … min", 0 = off), or with the setting below.
 - **Reminders**: after `agent36.break.remindEvery` minutes of focus (default 50) you get a gentle suggestion. The status bar shows the countdown (`☕ 23m`). Set it to `0` to turn reminders off.
 - Breaks survive a window reload, and all views (dashboard, sidebar, notification center) follow the same break.
 - With *reduce motion* enabled in your OS, the effects are replaced by a simple fade.

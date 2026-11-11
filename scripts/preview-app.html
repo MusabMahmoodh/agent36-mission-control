@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Acme · Pricing</title>
+<style>
+body{margin:0;font:15px/1.5 system-ui,sans-serif;color:#0f172a;background:#f8fafc}
+nav{display:flex;align-items:center;gap:24px;padding:16px 40px;background:#fff;border-bottom:1px solid #e2e8f0}
+nav b{font-size:18px;margin-right:auto} nav a{color:#475569;text-decoration:none}
+.hero{text-align:center;padding:56px 20px 24px} h1{font-size:40px;margin:0 0 8px} .hero p{color:#64748b;margin:0}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px;max-width:980px;margin:32px auto;padding:0 20px}
+.plan{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:24px}
+.plan.pop{border:2px solid #6366f1;box-shadow:0 10px 30px rgba(99,102,241,.15)}
+.price{font-size:34px;font-weight:700;margin:8px 0} .price small{font-size:14px;color:#64748b;font-weight:400}
+.plan ul{padding-left:18px;color:#334155} button{width:100%;padding:10px;border:0;border-radius:8px;background:#0f172a;color:#fff;font-weight:600}
+.plan.pop button{background:#6366f1} .meter{max-width:980px;margin:0 auto 40px;padding:0 20px}
+.bar{height:10px;border-radius:5px;background:#e2e8f0;overflow:hidden} .bar i{display:block;height:100%;width:64%;background:linear-gradient(90deg,#6366f1,#22d3ee)}
+.new{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:#f43f5e;border-radius:999px;padding:1px 8px;margin-left:6px}
+</style></head>
+<body>
+<nav><b>acme</b><a href="#">Product</a><a href="#">Pricing</a><a href="#">Docs</a><a href="#">Sign in</a></nav>
+<div class="hero"><h1>Pay for what you use <span class="new">NEW</span></h1><p>Usage-based billing with Stripe meters. Your current plans keep working.</p></div>
+<div class="plans">
+<div class="plan"><b>Starter</b><div class="price">$0<small> / up to 10k calls</small></div><ul><li>Community support</li><li>1 project</li></ul><button>Start free</button></div>
+<div class="plan pop"><b>Growth</b><div class="price">$0.40<small> / 1k calls</small></div><ul><li>Metered billing</li><li>Unlimited projects</li><li>Email support</li></ul><button>Choose Growth</button></div>
+<div class="plan"><b>Scale</b><div class="price">Custom</div><ul><li>Volume discounts</li><li>SSO &amp; audit log</li></ul><button>Contact sales</button></div>
+</div>
+<div class="meter"><b>This month</b> · 6,412 of 10,000 calls<div class="bar"><i></i></div></div>
+</body></html>

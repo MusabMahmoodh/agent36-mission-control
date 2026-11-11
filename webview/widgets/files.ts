@@ -12,6 +12,17 @@ interface Listing {
   dirs: [string, number][];
   files: string[];
   more: number;
+  dirLines: Map<string, number>;
+  fileLines: Map<string, number>;
+}
+
+// line health: files under 400 lines are fine, 400–1000 getting large, 1000+ too big (code files only)
+const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|py|jac|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|rb|php|vue|svelte|scala|dart|ex|exs|lua|sh)$/i;
+const fmtL = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n.toLocaleString());
+function linesCell(n: number | undefined, name: string, dir = false) {
+  if (n === undefined || n < 0) return '<span class="lncell"></span>';
+  const h = !dir && CODE.test(name) ? (n >= 1000 ? 'bad' : n >= 400 ? 'warn' : 'ok') : 'na';
+  return `<span class="lncell ${h}" title="${n.toLocaleString()} lines${h === 'bad' ? ' (too big: consider splitting)' : h === 'warn' ? ' (getting large)' : ''}">${h !== 'na' ? '<i></i>' : ''}${fmtL(n)}</span>`;
 }
 
 const cache = new Map<string, Listing>();
@@ -32,7 +43,15 @@ export function onDirListing(m: DirListing, redraw: () => void) {
     if (m.q === ui.q.trim()) search = { q: m.q, matches: m.matches ?? [], total: m.total ?? 0 };
   } else if (m.path !== undefined) {
     pending.delete(m.path);
-    cache.set(m.path, { dirs: m.dirs ?? [], files: m.files ?? [], more: m.more ?? 0 });
+    const dirs = m.dirs ?? [];
+    const files = m.files ?? [];
+    cache.set(m.path, {
+      dirs,
+      files,
+      more: m.more ?? 0,
+      dirLines: new Map(dirs.map(([n], i) => [n, m.dirLines?.[i] ?? -1])),
+      fileLines: new Map(files.map((n, i) => [n, m.fileLines?.[i] ?? -1])),
+    });
   }
   redraw();
 }
@@ -59,7 +78,7 @@ function fileIcon(name: string) {
   return `<span class="ficon" style="--c:${EXT_COLOR[ext] ?? '#64748b'}">${esc(label)}</span>`;
 }
 
-function fileRow(path: string, name: string, depth: number, f: FileActivity | undefined, now: number) {
+function fileRow(path: string, name: string, depth: number, f: FileActivity | undefined, now: number, lines?: number) {
   const fresh = f?.lastTouched && now - Date.parse(f.lastTouched) < 120_000;
   const st = f ? (f.status === '?' ? 'U' : f.status) : '';
   return `<div class="fr file ${f ? 'chg' : ''} ${f?.byAgent ? 'ag' : ''} ${fresh ? 'fresh' : ''} ${st === 'D' ? 'gone' : ''}" style="--d:${depth}" data-file="${esc(path)}" title="${esc(path)}${f?.byAgent ? `\nedited by ${esc(f.byAgent)}` : ''}">
@@ -69,6 +88,7 @@ function fileRow(path: string, name: string, depth: number, f: FileActivity | un
     ${f && (f.added || f.removed) ? `<span class="tdelta"><span class="add">+${f.added}</span> <span class="del">−${f.removed}</span></span>` : ''}
     ${st ? `<span class="st st-${st === 'U' ? 'u' : st}">${st}</span>` : ''}
     ${f?.lastTouched ? `<span class="time">${ago(f.lastTouched)}</span>` : ''}
+    ${linesCell(lines, name)}
   </div>`;
 }
 
@@ -138,6 +158,7 @@ export function renderFiles(s: MissionState, root: TN, redraw: () => void): stri
         <span class="tfill"></span>
         ${c?.n ? `<span class="tdelta"><span class="add">+${c.add}</span> <span class="del">−${c.del}</span></span>` : ''}
         <span class="tcount">${count.toLocaleString()}</span>
+        ${linesCell(l.dirLines.get(name), name, true)}
         <a class="treveal" title="Reveal in Explorer" data-reveal="${esc(p)}">↗</a>
       </div>`);
       if (open) draw(p, depth + 1);
@@ -146,7 +167,7 @@ export function renderFiles(s: MissionState, root: TN, redraw: () => void): stri
     for (const name of l.files) {
       if (rows.length > LIMIT) return;
       const p = dir ? `${dir}/${name}` : name;
-      rows.push(fileRow(p, name, depth, byPath.get(p), now));
+      rows.push(fileRow(p, name, depth, byPath.get(p), now, l.fileLines.get(name)));
     }
     // deleted files are no longer tracked: show them from git status
     for (const f of s.files) {
