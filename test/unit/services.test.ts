@@ -49,3 +49,20 @@ test('detection: app URLs by name, not vendor *_BASE_URL or dev tunnels; databas
   assert.deepEqual(db?.db, { env: 'DATABASE_URL' });
   assert.ok(!JSON.stringify(p).includes('u:p@'));
 });
+
+test('MCP: plugin servers and claude.ai connectors are listed like /mcp', async () => {
+  const { pluginServers, readMcp } = await import('../../src/agents/mcp');
+  const home = project({
+    '.claude/settings.json': JSON.stringify({ enabledPlugins: { 'figma@dir': true, 'off@dir': false } }),
+    '.claude/plugins/installed_plugins.json': '{}',
+  });
+  const inst = path.join(home, 'figma');
+  fs.mkdirSync(inst);
+  fs.writeFileSync(path.join(inst, '.mcp.json'), JSON.stringify({ mcpServers: { figma: { type: 'http', url: 'https://mcp.figma.com/mcp?token=x' } } }));
+  fs.writeFileSync(path.join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'figma@dir': [{ scope: 'user', installPath: inst }] } }));
+  assert.deepEqual(pluginServers(undefined, home).map((p) => p.name), ['plugin:figma:figma']);
+  const m = readMcp(undefined, { claudeAiMcpEverConnected: ['claude.ai Google Drive'] }, new Map([['claude_ai_Google_Drive', { calls: 2, last: Date.now(), tools: new Map([['search', 2]]) }]]));
+  const gd = m.servers.find((s) => s.name === 'claude.ai Google Drive');
+  assert.equal(gd?.scope, 'claude.ai');
+  assert.equal(gd?.calls, 2, 'usage merges into the connector');
+});

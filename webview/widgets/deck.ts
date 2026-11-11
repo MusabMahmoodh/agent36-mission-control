@@ -781,7 +781,7 @@ function sessionsHtml(s: MissionState) {
 function mcpHtml(s: MissionState) {
   const m = s.mcp;
   if (!m || !m.servers.length)
-    return `<div class="empty sm">No MCP servers configured for Claude Code.<br><span class="dim">Add one with <code>claude mcp add</code> or a <code>.mcp.json</code> in the project.</span></div>`;
+    return `<div class="empty sm">No MCP servers for Claude Code.<br><span class="dim">Add one with <code>claude mcp add</code>, a <code>.mcp.json</code> in the project, a plugin, or a connector in claude.ai.</span></div>`;
   const SCOPE: Record<string, string> = { user: 'User', project: 'Project', local: 'Local', plugin: 'Plugin', 'claude.ai': 'claude.ai', detected: 'Detected' };
   return `<div class="mcp-sum"><span><b>${m.configured}</b> configured</span><span><b class="ok">${m.active}</b> in use now</span><span><b>${m.servers.filter((x) => x.calls).length}</b> used this week</span></div>${m.servers
     .map(
@@ -792,7 +792,7 @@ function mcpHtml(s: MissionState) {
         ${x.tools.length ? `<div class="mcp-tools">${x.tools.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
       </div>`,
     )
-    .join('')}<div class="unote">From <code>~/.claude.json</code> and <code>.mcp.json</code>; usage from Claude Code transcripts (7 days). Secret values are never shown.</div>`;
+    .join('')}<div class="unote">From <code>~/.claude.json</code>, <code>.mcp.json</code>, enabled plugins and your claude.ai connectors; usage from Claude Code transcripts (7 days). Connectors that still need sign-in only show in Claude Code's <code>/mcp</code>. Secret values are never shown.</div>`;
 }
 
 // popular coding agents offered for install when missing (marketplace ids)

@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import type { McpServer, McpState } from '../shared/types';
 
@@ -68,7 +69,36 @@ function describe(name: string, cfg: any, scope: McpServer['scope']): McpServer 
   };
 }
 
-const samePath = (a: string, b: string) => a.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() === b.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+const readJson = (f: string): any => {
+  try {
+    return JSON.parse(fs.readFileSync(f, 'utf8'));
+  } catch {
+    return undefined;
+  }
+};
+
+/** MCP servers that come with enabled Claude Code plugins, named like /mcp shows them (plugin:<plugin>:<server>). */
+export function pluginServers(root: string | undefined, home = os.homedir()): { name: string; cfg: any }[] {
+  const dir = path.join(home, '.claude');
+  const enabled: Record<string, boolean> = { ...(readJson(path.join(dir, 'settings.json'))?.enabledPlugins ?? {}) };
+  if (root)
+    for (const f of ['settings.json', 'settings.local.json']) Object.assign(enabled, readJson(path.join(root, '.claude', f))?.enabledPlugins ?? {});
+  const installed = readJson(path.join(dir, 'plugins', 'installed_plugins.json'))?.plugins ?? {};
+  const out: { name: string; cfg: any }[] = [];
+  for (const [id, on] of Object.entries(enabled)) {
+    if (!on) continue;
+    const installs: any[] = Array.isArray(installed[id]) ? installed[id] : [];
+    const inst = installs.find((x) => x.scope === 'project' && root && x.projectPath && samePath(x.projectPath, root)) ?? installs.find((x) => x.scope === 'user') ?? installs[0];
+    if (!inst?.installPath) continue;
+    const plugin = id.split('@')[0];
+    const servers = readJson(path.join(inst.installPath, '.mcp.json'))?.mcpServers ?? readJson(path.join(inst.installPath, '.claude-plugin', 'plugin.json'))?.mcpServers ?? {};
+    if (typeof servers !== 'object') continue;
+    for (const [name, cfg] of Object.entries<any>(servers)) out.push({ name: `plugin:${plugin}:${name}`, cfg });
+  }
+  return out;
+}
+
+const samePath =(a: string, b: string) => a.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() === b.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
 export function readMcp(root: string | undefined, claudeJson: any, usage: Map<string, McpCall>): McpState {
   const servers: McpServer[] = [];
@@ -95,6 +125,14 @@ export function readMcp(root: string | undefined, claudeJson: any, usage: Map<st
     }
   }
   add(claudeJson?.mcpServers, 'user');
+  for (const p of pluginServers(root)) add({ [p.name]: p.cfg }, 'plugin');
+  // claude.ai connectors (account-level; Claude Code lists the ones you've connected here)
+  for (const name of Array.isArray(claudeJson?.claudeAiMcpEverConnected) ? claudeJson.claudeAiMcpEverConnected : [])
+    if (typeof name === 'string' && !servers.some((s) => s.name === name))
+      servers.push({ name, scope: 'claude.ai', transport: 'connector', target: 'connected in your claude.ai account', envKeys: [], headerKeys: [], calls: 0, tools: [], active: false });
+
+  // everything Claude Code would list in /mcp (not servers we only saw in old transcripts)
+  const configured = servers.filter((s) => !s.disabled).length;
 
   // attach usage; servers we only know from tool calls (plugins, claude.ai connectors) are listed too
   const byNorm = new Map(servers.map((s) => [norm(s.name), s]));
@@ -102,7 +140,8 @@ export function readMcp(root: string | undefined, claudeJson: any, usage: Map<st
   for (const [server, u] of usage) {
     let s = byNorm.get(norm(server));
     if (!s) {
-      s = { name: server, scope: server.startsWith('plugin_') ? 'plugin' : server.startsWith('claude_ai_') ? 'claude.ai' : 'detected', transport: '—', target: '', envKeys: [], headerKeys: [], calls: 0, tools: [], active: false };
+      const pretty = server.startsWith('claude_ai_') ? `claude.ai ${server.slice(10).replace(/_/g, ' ')}` : server.startsWith('plugin_') ? `plugin:${server.slice(7).replace(/_/, ':')}` : server;
+      s = { name: pretty, scope: server.startsWith('plugin_') ? 'plugin' : server.startsWith('claude_ai_') ? 'claude.ai' : 'detected', transport: '—', target: '', envKeys: [], headerKeys: [], calls: 0, tools: [], active: false };
       servers.push(s);
       byNorm.set(norm(server), s);
     }
@@ -113,6 +152,5 @@ export function readMcp(root: string | undefined, claudeJson: any, usage: Map<st
   }
   const order = (s: McpServer) => (s.active ? 0 : s.calls ? 1 : s.disabled ? 3 : 2);
   servers.sort((a, b) => order(a) - order(b) || (b.lastUsed ?? 0) - (a.lastUsed ?? 0) || a.name.localeCompare(b.name));
-  const configured = servers.filter((s) => s.scope === 'user' || s.scope === 'project' || s.scope === 'local').length;
   return { servers: servers.slice(0, 40), configured, active: servers.filter((s) => s.active).length };
 }
