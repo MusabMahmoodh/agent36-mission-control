@@ -199,7 +199,7 @@ const startBreak = (fx, minutes = 5, agoMs = 0) =>
 
 await capture('01-dashboard', 'Dashboard · three columns', 'Left: sessions, PRs, deployments, notifications, todo. Center: the agents at work, KPIs, activity and the file tree. Right: the selected agent live, its plan and progress, and usage.', 1680, 1500, {}, 1400);
 await capture('01b-dashboard-1440', 'Dashboard · 1440px', 'A typical laptop width.', 1440, 1500, {}, 1400);
-await capture('02-agent-mode-width', 'Narrow / Agent Mode width', 'Below 1320px (e.g. Agent Mode) the agent detail and usage sit on top of the left column.', 1000, 1900, {}, 1400);
+await capture('02-agent-mode-width', 'Narrow / Agent Mode width', 'Below 1320px (e.g. Agent Mode): workflow on the left, agents and their work on the right.', 1000, 1900, {}, 1400);
 await capture('02b-agent-run', 'Agent detail · running a command', 'Select another agent: its terminal animates the command it is running.', 1680, 1100, { ui: { v4: true, view: 'files', sel: 's3' } }, 2600);
 await capture('02c-agent-waiting', 'Agent detail · needs you', 'An agent waiting for permission.', 1680, 1100, { ui: { v4: true, view: 'files', sel: 's2' } }, 1200);
 await capture('02e-notifications', 'Notifications dropdown', 'The bell opens a dropdown with every notification, filters and one-click actions.', 1680, 900, { after: "setTimeout(()=>document.querySelector('[data-notif-pop]').click(),400);" }, 1200);
@@ -208,6 +208,9 @@ for (const [k, label] of [['usage', 'Claude usage'], ['sessions', 'Running sessi
 await capture('02g-git-prs', 'Git · pull requests view', 'The Git card switches between changes, commits and pull requests every 30 s, or pick one from the dropdown.', 1680, 900, { after: "setTimeout(()=>{const s=document.getElementById('git-view');s.value='prs';s.dispatchEvent(new Event('change',{bubbles:true}));},500);" }, 1200);
 await capture('03b-code-file', 'Codebase · file viewer', 'Click a file: the Codebase card takes over the dashboard with the file next to the tree. The blinking icon (or Esc) shrinks it back.', 1680, 1000, { after: "setTimeout(()=>document.querySelector('#b-code [data-file=\"src/billing/meter.ts\"]')?.click(),700);" }, 1500);
 await capture('03c-code-map-full', 'Codebase · Map in focus mode', 'Map, List and Deps open full screen.', 1680, 1000, { after: "setTimeout(()=>document.querySelector('[data-view=\"map\"]')?.click(),700);" }, 1500);
+await capture('15-daylight-agentmode', 'Daylight · Agent Mode width', 'Your setup: Daylight look, Agent Mode width.', 1100, 1000, { s: { ...state, theme: 'daylight', agentMode: true } }, 1400);
+await capture('15b-daylight-usage', 'Daylight · usage popover', '', 1100, 1000, { s: { ...state, theme: 'daylight', agentMode: true }, after: "setTimeout(()=>document.getElementById('t-usage').click(),600);" }, 1400);
+await capture('15c-daylight-sessions', 'Daylight · running sessions', '', 1100, 1000, { s: { ...state, theme: 'daylight', agentMode: true }, after: "setTimeout(()=>document.getElementById('t-sessions').click(),600);" }, 1400);
 await capture('02d-empty', 'No agents yet', 'First run: free slots on the stage and a launch button.', 1680, 1100, { s: { ...state, agents: { ...state.agents, sessions: [] }, usage: undefined } }, 1200);
 await capture('03-files-search', 'Files · search', 'The filter searches every tracked file path (extension side, so it scales to huge repos).', 1680, 1000, { ui: { v4: true, view: 'files', q: 'stripe' } });
 await capture('04-map', 'Codebase Map', 'The visual tree is still one click away (⌘ Map).', 1680, 1100, { ui: { v4: true, view: 'map' } });

@@ -7,7 +7,8 @@
 .colL { grid-area: L; } .colC { grid-area: C; } .colR { grid-area: R; }
 .colL, .colC, .colR { display: grid; gap: 14px; min-width: 0; align-content: start; }
 @media (max-width: 1320px) {
-  .deck3 { grid-template-columns: minmax(0, 1fr) minmax(330px, 420px); grid-template-areas: 'C R' 'L R'; grid-template-rows: auto 1fr; }
+  /* Agent Mode / laptop width: workflow on the left, agents and their work on the right */
+  .deck3 { grid-template-columns: minmax(270px, 36%) minmax(0, 1fr); grid-template-areas: 'L C' 'L R'; grid-template-rows: auto 1fr; }
 }
 @media (max-width: 860px) {
   .deck3 { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'C' 'R' 'L'; }
