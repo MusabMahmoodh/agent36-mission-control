@@ -70,6 +70,12 @@ The full dashboard has three columns (two below 1320px, such as in Agent Mode, a
 
 The layout button in the header puts every widget in edit mode: drag a widget by its bar to reorder it or move it to another column, and use the eye to hide or show it. Hidden widgets are listed in the banner. **Reset** restores the default. The layout is saved for every window.
 
+## ⊞ Custom widgets
+
+Ask for a widget and an agent builds it. **+ Add widget** (in Customize layout, in the **Agents** menu, or `Agent36: Add Custom Widget…`) asks what it should show, where it lives (this project in `.mission-control/widgets/`, or every project in `~/.agent36/widgets/`) and which agent writes it (Claude Code, or Copilot). The agent gets the full authoring guide and writes a small JSON file; the dashboard validates it strictly and draws it with one of six views: **list**, **stats**, **table**, **progress**, **links**, **text**. Data comes from a `command` (a script in the repo, with `.env` loaded), an **https** URL (with a dotted-path `map` for any JSON API and secrets by name), a `file`, Claude Code run headless on an interval (`agent`, which is how email and calendar work through your claude.ai connectors), or inline `static` data.
+
+A widget that runs a command or Claude asks you to **Allow** it once. A file that breaks a rule (HTML, an unknown key, a secret, a non-https URL, a path outside the workspace, an oversize payload) becomes an error card with the reason, **Fix with agent** and **Open file**; the rest of the dashboard is unaffected. Custom widgets are movable, hideable, resizable and expandable like the built-ins. The full spec, the hard rules and examples are in [custom-widgets.md](custom-widgets.md).
+
 ## ▦ System
 
 The System card (left column) shows CPU and memory with 2-minute sparklines, disk free on the workspace volume, load average, uptime and this extension's memory, and lists coding-agent processes (claude, codex, gemini, aider…) with their CPU and memory, labelled with the session they run. In WSL the numbers are the Linux VM's. The process list needs `ps` (Linux, macOS, WSL).

@@ -15,6 +15,7 @@ import { editLive, editSave, fillInput, fillPreview, fillPrompt, launchPrompt, o
 import { chime, hiddenSound, observeAgents, setCelebrateRedraw } from './celebrate';
 import { focusedWidget, isCodeFull, setCodeFull, setFocus, toggleFocus } from './codefocus';
 import { isEditing, resetLayout, syncLayout, toggleEdit, toggleWidget } from './layout';
+import { fillExample, submitAddWidget } from './widgets/custom';
 import { go as pvGo, isPreview, onPreviewMessage, previewShell, reloadFrame, renderPreview, scan as pvScan, setPreview } from './preview';
 
 const app = document.getElementById('app')!;
@@ -339,7 +340,7 @@ function tplAnchor(el: HTMLElement): HTMLElement {
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement | SVGElement>(
-    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-connect],[data-cn],[data-svc-edit],[data-svc-check],[data-svc-save],[data-svc-remove],[data-tpl-use],[data-tpl-edit],[data-tpl-dup],[data-tpl-new],[data-tpl-put],[data-tpl-launch],[data-tpl-save],[data-tpl-remove],[data-tpl-pick],[data-tpl-save-bar],[data-sound],[data-focus],[data-disk-rescan],[data-w-toggle],[data-layout-edit],[data-layout-reset],[data-pv],[data-pv-reload],[data-pv-auto],[data-pv-ext],[data-pv-exit],[data-pv-dev],[data-pv-go],[data-pv-scan]',
+    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-connect],[data-cn],[data-svc-edit],[data-svc-check],[data-svc-save],[data-svc-remove],[data-tpl-use],[data-tpl-edit],[data-tpl-dup],[data-tpl-new],[data-tpl-put],[data-tpl-launch],[data-tpl-save],[data-tpl-remove],[data-tpl-pick],[data-tpl-save-bar],[data-sound],[data-focus],[data-disk-rescan],[data-w-toggle],[data-layout-edit],[data-layout-reset],[data-pv],[data-pv-reload],[data-pv-auto],[data-pv-ext],[data-pv-exit],[data-pv-dev],[data-pv-go],[data-pv-scan],[data-cw-fix],[data-cw-open],[data-cw-approve],[data-cw-refresh],[data-cw-secret],[data-cw-copy],[data-cw-prompt],[data-aw-ex]',
   );
   // clicks outside a dropdown / popover close it
   const pop = document.getElementById('npop');
@@ -479,8 +480,23 @@ document.addEventListener('click', (e) => {
   else if (d.snooze !== undefined) post({ type: 'snooze', minutes: Number(d.snooze) });
   else if (d.openDash) post({ type: 'openDashboard' });
   else if (d.pop) {
-    if (S) openPop(d.pop, el as HTMLElement, S);
+    // a popup opened from inside another popup (Agents menu → Add widget) anchors to the menu's button
+    const inPop = (el as HTMLElement).closest('#dpop');
+    if (S) openPop(d.pop, (inPop && document.getElementById('t-tools')) || (el as HTMLElement), S, !!inPop);
   }
+  // ───── custom widgets: everything goes to the extension by id; it owns the files and the secrets
+  else if (d.cwFix) post({ type: 'widgets', op: 'fix', id: d.cwFix });
+  else if (d.cwOpen) post({ type: 'widgets', op: 'open', id: d.cwOpen });
+  else if (d.cwApprove) post({ type: 'widgets', op: 'approve', id: d.cwApprove });
+  else if (d.cwRefresh) post({ type: 'widgets', op: 'refresh', id: d.cwRefresh });
+  else if (d.cwSecret) post({ type: 'widgets', op: 'secret', name: d.cwSecret });
+  else if (d.cwCopy !== undefined) {
+    post({ type: 'widgets', op: 'copy', text: d.cwCopy });
+    el.classList.add('sent');
+    setTimeout(() => el.classList.remove('sent'), 700);
+  }
+  else if (d.cwPrompt) post({ type: 'run', command: 'claude-vscode.editor.open', args: [undefined, d.cwPrompt] });
+  else if (d.awEx) fillExample(d.awEx);
   else if (d.popClose) closePop();
   else if (d.pickSession) {
     // show it in the agent panel and switch Claude Code to that session
@@ -551,6 +567,11 @@ document.addEventListener('submit', (e) => {
     const t = document.getElementById('todo-input') as HTMLInputElement;
     if (t.value.trim()) post({ type: 'todo', op: 'add', text: t.value });
     t.value = '';
+    return;
+  }
+  if (form.id === 'aw-form') {
+    e.preventDefault();
+    if (submitAddWidget()) closePop();
     return;
   }
   if (form.id !== 'cmdbar') return;

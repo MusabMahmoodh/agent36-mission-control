@@ -31,6 +31,15 @@ const ctxs = await Promise.all([
     target: 'node18',
     external: ['vscode'],
   }),
+  // the custom-widget validator agents run from a terminal (node dist/widget-validate.js <file>)
+  esbuild.context({
+    ...common,
+    entryPoints: ['src/widgets/cli.ts'],
+    outfile: 'dist/widget-validate.js',
+    platform: 'node',
+    format: 'cjs',
+    target: 'node18',
+  }),
   esbuild.context({
     ...common,
     entryPoints: ['webview/main.ts'],

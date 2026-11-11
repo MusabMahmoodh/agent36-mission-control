@@ -52,6 +52,10 @@ A per-repo file at the workspace root. It's safe to commit because it holds no s
 | `github-actions` | `owner/repo` (defaults to origin) | VS Code GitHub sign-in |
 | `gitlab-ci` | `group/project` (defaults to origin) | GitLab token |
 
+## Custom widgets
+
+Widget files live in `<workspace>/.mission-control/widgets/<id>.widget.json` (project, safe to commit: it holds no secrets) and `~/.agent36/widgets/<id>.widget.json` (personal, every project). Both folders are watched. `AUTHORING.md` next to them is the guide agents follow; `media/agent36-widget.schema.json` validates `*.widget.json` in the editor. Approvals for `command` and `agent` widgets are stored per workspace (project widgets) or globally (personal widgets); secrets an `http` widget references by name are stored in SecretStorage as `agent36.widget.secret.<name>`. The spec and the rules are in [custom-widgets.md](custom-widgets.md).
+
 ## Tokens
 
 Tokens are stored in VS Code **SecretStorage** (your OS keychain), never in settings or files. **Agent36: Forget Stored Token…** removes one. GitHub uses VS Code's built-in authentication; sign out from the Accounts menu.
@@ -77,3 +81,4 @@ All commands are in the Command Palette under **Agent36**:
 | Select Theme… · Snooze Notifications… · Mark All Notifications Read | |
 | Connect Git Provider… · Connect / Remove Deployment Platform… · Forget Stored Token… | |
 | Install Claude Code Live Hooks · Open .mission-control.json · Rebuild Architecture Map · Refresh Everything | |
+| Add Custom Widget… · Validate Custom Widget… | **+ Add widget** in Customize layout |

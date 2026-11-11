@@ -223,6 +223,17 @@
         "command": "agent36.openSession",
         "title": "Open Claude Session",
         "category": "Agent36"
+      },
+      {
+        "command": "agent36.addWidget",
+        "title": "Add Custom Widget…",
+        "category": "Agent36",
+        "icon": "$(add)"
+      },
+      {
+        "command": "agent36.validateWidget",
+        "title": "Validate Custom Widget…",
+        "category": "Agent36"
       }
     ],
     "menus": {
@@ -469,6 +480,10 @@
       {
         "fileMatch": ".mission-control.json",
         "url": "./media/mission-control.schema.json"
+      },
+      {
+        "fileMatch": "*.widget.json",
+        "url": "./media/agent36-widget.schema.json"
       }
     ],
     "walkthroughs": [

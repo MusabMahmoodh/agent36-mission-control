@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/MusabMahmoodh/agent36-mission-control/media/agent36-widget.schema.json",
+  "title": "Agent36 Mission Control custom widget (v1)",
+  "description": "A dashboard widget as data: a JSON file in .mission-control/widgets or ~/.agent36/widgets, drawn by the extension's generic renderer. Plain text only: no HTML, CSS, scripts or secrets anywhere.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "id", "title", "view", "source"],
+  "properties": {
+    "$schema": { "const": "agent36-widget/v1" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$", "description": "Must equal the file name (<id>.widget.json)." },
+    "title": { "$ref": "#/definitions/short" },
+    "description": { "$ref": "#/definitions/text" },
+    "icon": { "$ref": "#/definitions/icon" },
+    "column": { "enum": ["L", "C", "R"], "description": "Default column; the user can move the widget." },
+    "view": { "enum": ["list", "stats", "table", "progress", "links", "text"] },
+    "source": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "command"],
+          "properties": { "type": { "const": "command" }, "command": { "type": "string", "minLength": 1, "maxLength": 500, "description": "Runs in the project folder with .env loaded; stdout must be one JSON object. Trusted workspaces only, approved once by the user." }, "every": { "$ref": "#/definitions/every" } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "url"],
+          "properties": {
+            "type": { "const": "http" },
+            "url": { "$ref": "#/definitions/https" },
+            "headers": { "type": "object", "additionalProperties": { "oneOf": [{ "$ref": "#/definitions/text" }, { "type": "object", "additionalProperties": false, "required": ["secret"], "properties": { "secret": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$", "description": "Name of a secret the user enters once; it lives in VS Code SecretStorage." } } }] } },
+            "every": { "$ref": "#/definitions/every" },
+            "map": {
+              "type": "object", "additionalProperties": false, "description": "Shape any JSON response with dotted paths (\"$\" = the response).",
+              "properties": {
+                "items": { "$ref": "#/definitions/path" }, "title": { "$ref": "#/definitions/path" }, "subtitle": { "$ref": "#/definitions/path" }, "time": { "$ref": "#/definitions/path" }, "url": { "$ref": "#/definitions/path" }, "badge": { "$ref": "#/definitions/path" }, "text": { "$ref": "#/definitions/path" },
+                "stats": { "type": "array", "maxItems": 8, "items": { "type": "object", "additionalProperties": false, "required": ["label", "value"], "properties": { "label": { "$ref": "#/definitions/short" }, "value": { "$ref": "#/definitions/path" }, "delta": { "$ref": "#/definitions/path" } } } }
+              }
+            }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "path"],
+          "properties": { "type": { "const": "file" }, "path": { "$ref": "#/definitions/relpath" }, "every": { "$ref": "#/definitions/every" } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "prompt"],
+          "properties": { "type": { "const": "agent" }, "prompt": { "type": "string", "minLength": 1, "maxLength": 2000, "description": "Read-only task for Claude Code (say so) that returns the view's JSON. Minimum interval 300 s; runs only while the dashboard is visible; approved once by the user." }, "every": { "type": "integer", "minimum": 300, "maximum": 86400 } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "data"],
+          "properties": { "type": { "const": "static" }, "data": { "$ref": "#/definitions/data" } }
+        }
+      ]
+    },
+    "empty": { "$ref": "#/definitions/text", "description": "Shown when there is nothing to list." },
+    "actions": { "type": "array", "maxItems": 4, "items": { "$ref": "#/definitions/action" } }
+  },
+  "definitions": {
+    "short": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^(?!.*<[a-zA-Z/!?]).*$" },
+    "text": { "type": "string", "maxLength": 300, "pattern": "^(?!.*<[a-zA-Z/!?]).*$" },
+    "long": { "type": "string", "maxLength": 4000 },
+    "https": { "type": "string", "pattern": "^https://", "maxLength": 2000 },
+    "relpath": { "type": "string", "maxLength": 400, "pattern": "^(?![a-zA-Z]:|[\\\\/~])(?!.*(^|[\\\\/])\\.\\.([\\\\/]|$)).+$" },
+    "path": { "type": "string", "pattern": "^(\\$|[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*)?$" },
+    "every": { "type": "integer", "minimum": 30, "maximum": 86400, "description": "Seconds between runs." },
+    "tone": { "enum": ["ok", "warn", "bad", "info", "muted"] },
+    "icon": { "enum": ["account", "alert", "archive", "arrow-right", "beaker", "bell", "bell-dot", "book", "bookmark", "briefcase", "broadcast", "bug", "calendar", "check", "checklist", "circle-filled", "circle-outline", "clock", "cloud", "code", "comment", "comment-discussion", "dashboard", "database", "debug", "device-mobile", "error", "extensions", "eye", "feedback", "file", "file-code", "file-media", "flame", "folder", "gear", "gift", "git-branch", "git-commit", "git-merge", "git-pull-request", "github", "globe", "graph", "graph-line", "heart", "history", "home", "inbox", "info", "issues", "key", "law", "layers", "lightbulb", "link", "list-flat", "list-tree", "location", "lock", "mail", "mail-read", "megaphone", "mention", "milestone", "mortar-board", "note", "notebook", "organization", "package", "person", "pie-chart", "pin", "play", "plug", "preview", "project", "pulse", "question", "radio-tower", "repo", "report", "rocket", "rss", "search", "server", "server-process", "shield", "smiley", "sparkle", "star-full", "symbol-event", "sync", "table", "tag", "target", "tasklist", "telescope", "terminal", "thumbsup", "tools", "verified", "versions", "warning", "watch", "workspace-trusted", "zap"] },
+    "action": {
+      "type": "object", "additionalProperties": false, "required": ["label"],
+      "properties": { "label": { "$ref": "#/definitions/short" }, "icon": { "$ref": "#/definitions/icon" }, "url": { "$ref": "#/definitions/https" }, "file": { "$ref": "#/definitions/relpath" }, "copy": { "$ref": "#/definitions/long" }, "prompt": { "type": "string", "maxLength": 2000 } },
+      "oneOf": [{ "required": ["url"] }, { "required": ["file"] }, { "required": ["copy"] }, { "required": ["prompt"] }]
+    },
+    "data": {
+      "description": "What a source returns: exactly one of the view contracts, or {\"error\": \"message\"}.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["items"], "properties": { "items": { "type": "array", "maxItems": 50, "items": { "type": "object", "additionalProperties": false, "required": ["title"], "properties": { "title": { "$ref": "#/definitions/text" }, "subtitle": { "$ref": "#/definitions/text" }, "time": { "type": "string", "maxLength": 40 }, "badge": { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "type": "string", "maxLength": 40 }, "tone": { "$ref": "#/definitions/tone" } } }, "icon": { "$ref": "#/definitions/icon" }, "url": { "$ref": "#/definitions/https" }, "file": { "$ref": "#/definitions/relpath" }, "unread": { "type": "boolean" } } } } } },
+        { "type": "object", "additionalProperties": false, "required": ["stats"], "properties": { "stats": { "type": "array", "maxItems": 8, "items": { "type": "object", "additionalProperties": false, "required": ["label", "value"], "properties": { "label": { "$ref": "#/definitions/short" }, "value": { "type": ["string", "number"] }, "delta": { "type": "string", "maxLength": 40 }, "tone": { "$ref": "#/definitions/tone" } } } } } },
+        { "type": "object", "additionalProperties": false, "required": ["columns", "rows"], "properties": { "columns": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "maxLength": 60 } }, "rows": { "type": "array", "maxItems": 100, "items": { "type": "array", "maxItems": 8, "items": { "type": ["string", "number", "boolean", "null"] } } } } },
+        { "type": "object", "additionalProperties": false, "required": ["bars"], "properties": { "bars": { "type": "array", "maxItems": 20, "items": { "type": "object", "additionalProperties": false, "required": ["label", "value"], "properties": { "label": { "$ref": "#/definitions/short" }, "value": { "type": "number" }, "max": { "type": "number", "exclusiveMinimum": 0 }, "tone": { "$ref": "#/definitions/tone" } } } } } },
+        { "type": "object", "additionalProperties": false, "required": ["links"], "properties": { "links": { "type": "array", "maxItems": 30, "items": { "type": "object", "additionalProperties": false, "required": ["label", "url"], "properties": { "label": { "$ref": "#/definitions/short" }, "url": { "$ref": "#/definitions/https" }, "icon": { "$ref": "#/definitions/icon" } } } } } },
+        { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "$ref": "#/definitions/long" } } },
+        { "type": "object", "additionalProperties": false, "required": ["error"], "properties": { "error": { "$ref": "#/definitions/text" } } }
+      ]
+    }
+  }
+}

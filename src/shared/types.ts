@@ -2,6 +2,8 @@
 
 import type { PromptTemplate } from './templates';
 export type { PromptTemplate, TemplateContext } from './templates';
+import type { WidgetState } from './widgets';
+export type { WidgetState } from './widgets';
 
 export type Health = 'ok' | 'fail' | 'running' | 'pending' | 'idle' | 'unknown';
 
@@ -424,6 +426,8 @@ export interface MissionState {
   trusted?: boolean;
   /** Prompt templates: the project's (.mission-control.json) and the user's own. Built-ins ship in the webview. */
   templates?: PromptTemplate[];
+  /** Custom widgets from .mission-control/widgets and ~/.agent36/widgets (see src/shared/widgets.ts). */
+  widgets?: WidgetState[];
   agents: {
     sessions: AgentSession[];
     tools: AgentTool[];
@@ -482,7 +486,12 @@ export type WebviewMessage =
   | { type: 'templates'; op: 'save'; template: PromptTemplate; previousScope?: 'user' | 'project' }
   | { type: 'templates'; op: 'remove'; id: string; scope: 'user' | 'project' }
   /** Request the auto-filled variables; the reply is `{ type: 'templateContext', key, ctx }` with the same key. */
-  | { type: 'templateContext'; key: number };
+  | { type: 'templateContext'; key: number }
+  // custom widgets: everything by id; the extension owns the files and the secrets
+  | { type: 'widgets'; op: 'approve' | 'refresh' | 'open' | 'fix' | 'validate'; id: string }
+  | { type: 'widgets'; op: 'secret'; name: string }
+  | { type: 'widgets'; op: 'copy'; text: string }
+  | { type: 'widgets'; op: 'add'; ask: string; agent: 'claude' | 'copilot'; scope: 'project' | 'user' };
 
 /** Cache key for Files-tree listings. The extension stamps replies with it and the webview compares against it: both must use this. */
 export function dirKey(arch: { builtAt?: string; linesAt?: number }): string {

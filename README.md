@@ -65,6 +65,9 @@ Start a task from a well-formed brief: pick a template (fix a bug, build a featu
 </td>
 <td valign="top">
 
+### ⊞ Your own widgets, by asking
+"I need my unread email here." "List my next 5 meetings." "Open TODOs in this repo." Click **+ Add widget**, say what it should show, and an agent writes it as a small JSON file that the dashboard draws: lists, stats, tables, progress bars, links or text, fed by a script, an https API, a file, or Claude Code with your claude.ai connectors (Gmail, Calendar…). Strict rules are enforced in code: no HTML or scripts, no secrets in files, read-only actions, approval before anything runs, and a broken widget becomes an error card with **Fix with agent**. See [docs/custom-widgets.md](docs/custom-widgets.md).
+
 ### ▦ System
 CPU, memory, disk and load with sparklines, plus every coding-agent process (claude, codex, gemini…) with its memory and CPU, labelled with its session.
 

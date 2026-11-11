@@ -10,7 +10,7 @@ type Col = 'L' | 'C' | 'R';
 // Default arrangement (fresh install): left = system · git · deployments · notifications,
 // center = agents · command bar · the selected agent's work, right = files. Todo and the Sessions
 // list start hidden (sessions live behind the + in the agent panel); Customize layout shows them.
-export const WIDGETS: { id: string; label: string; icon: string; col: Col; hidden?: boolean }[] = [
+export const WIDGETS: { id: string; label: string; icon: string; col: Col; hidden?: boolean; custom?: boolean }[] = [
   { id: 'd-sys', label: 'System', icon: 'pulse', col: 'L' },
   { id: 'd-git', label: 'Git', icon: 'source-control', col: 'L' },
   { id: 'd-deploys', label: 'Services', icon: 'server-process', col: 'L' },
@@ -24,6 +24,22 @@ export const WIDGETS: { id: string; label: string; icon: string; col: Col; hidde
   { id: 'w-code', label: 'Codebase', icon: 'list-tree', col: 'R' },
 ];
 const COLS: Record<Col, string> = { L: 'colL', C: 'colC', R: 'colR' };
+
+/**
+ * Custom widgets (from .mission-control/widgets) join the list at runtime, so they can be moved, hidden
+ * and saved like the built-ins. Returns true when the set changed (the caller re-syncs the layout).
+ * Ids a saved layout mentions but that no longer exist are simply skipped, so old layouts keep working.
+ */
+export function setCustomWidgets(list: { id: string; label: string; icon: string; col: Col }[]): boolean {
+  const key = JSON.stringify(list);
+  if (key === customKey) return false;
+  customKey = key;
+  for (let i = WIDGETS.length - 1; i >= 0; i--) if (WIDGETS[i].custom) WIDGETS.splice(i, 1);
+  for (const w of list) WIDGETS.push({ ...w, custom: true });
+  applied = ''; // force the next syncLayout
+  return true;
+}
+let customKey = '[]';
 
 let applied = '';
 let editing = false;
@@ -128,7 +144,7 @@ function banner() {
   const hidden = WIDGETS.filter((w) => document.getElementById(w.id)?.classList.contains('w-off'));
   b.innerHTML = `<i class="codicon codicon-layout-panel"></i><b>Customize layout</b><span class="dim">Drag a widget by its bar to move it (any column). Use the eye to hide or show it.</span>${
     hidden.length ? `<span class="lb-hidden">Hidden: ${hidden.map((w) => `<a class="chip" data-w-toggle="${w.id}"><i class="codicon codicon-${w.icon}"></i> ${esc(w.label)}</a>`).join('')}</span>` : ''
-  }<a class="btn xs" data-layout-reset="1"><i class="codicon codicon-discard"></i> Reset</a><a class="btn xs primary" data-layout-edit="0"><i class="codicon codicon-check"></i> Done</a>`;
+  }<a class="btn xs" data-pop="addw" title="Add your own widget: say what it should show and an agent writes it"><i class="codicon codicon-add"></i> Add widget</a><a class="btn xs" data-layout-reset="1"><i class="codicon codicon-discard"></i> Reset</a><a class="btn xs primary" data-layout-edit="0"><i class="codicon codicon-check"></i> Done</a>`;
 }
 
 export function toggleWidget(id: string) {

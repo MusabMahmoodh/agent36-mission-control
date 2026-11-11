@@ -5,6 +5,7 @@ import { celebration } from '../celebrate';
 import { afterConnectRender, connectBody, connectHead } from '../connect';
 import { serviceEditBody, serviceEditLive, serviceEditTitle, servicesCardHtml } from './services';
 import { afterFillRender, editBody, editLive, editTitle, fillBody, fillTitle, pickBody, pickHead, renderTemplates, syncFilterInputs, templateFilter } from './templates';
+import { addWidgetBody, addWidgetHead, focusAddWidget, renderCustomWidgets } from './custom';
 
 /**
  * The full dashboard ("deck"): three columns.
@@ -706,7 +707,7 @@ export function openPop(kind: string, anchor: HTMLElement, s: MissionState, keep
   invalidatePop();
   renderPop(s);
   const r = anchor.getBoundingClientRect();
-  const w = Math.min(kind === 'mcp' || kind === 'connect' || kind === 'svc' || kind === 'tpl' || kind === 'tpl-edit' ? 520 : 420, window.innerWidth - 24);
+  const w = Math.min(kind === 'mcp' || kind === 'connect' || kind === 'svc' || kind === 'tpl' || kind === 'tpl-edit' || kind === 'addw' ? 520 : 420, window.innerWidth - 24);
   pop.style.width = `${w}px`;
   pop.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2))}px`;
   // fit the viewport: below the anchor when there is room, otherwise above it, never clipped
@@ -821,7 +822,8 @@ function toolsHtml(s: MissionState) {
     missing.length
       ? `<div class="psess-g">Not installed</div>${missing.map(([id, name]) => `<div class="tool-row dim"><i class="codicon codicon-extensions"></i><span>${esc(name)}</span><span class="tool-acts">${cmd('Install', 'workbench.extensions.search', [id], 'xs')}</span></div>`).join('')}`
       : ''
-  }${s.agents.terminals.length ? `<div class="psess-g">Agent terminals</div>${s.agents.terminals.map((t) => `<div class="tool-row"><i class="codicon codicon-terminal"></i><a class="lnk" data-term="${esc(t)}">${esc(t)}</a></div>`).join('')}` : ''}`;
+  }${s.agents.terminals.length ? `<div class="psess-g">Agent terminals</div>${s.agents.terminals.map((t) => `<div class="tool-row"><i class="codicon codicon-terminal"></i><a class="lnk" data-term="${esc(t)}">${esc(t)}</a></div>`).join('')}` : ''}
+  <div class="psess-g">Dashboard</div><div class="tool-row"><i class="codicon codicon-extensions"></i><span><b>Custom widgets</b> <small class="dim">${s.widgets?.length ? `${s.widgets.length} added` : 'email, meetings, anything: an agent builds it'}</small></span><span class="tool-acts"><a class="btn xs primary" data-pop="addw"><i class="codicon codicon-add"></i> Add widget</a></span></div>`;
 }
 
 export function renderPop(s: MissionState) {
@@ -843,6 +845,8 @@ export function renderPop(s: MissionState) {
                   ? `<i class="codicon codicon-edit"></i><b>${esc(editTitle())}</b>`
                   : popKind === 'tpl-pick'
                     ? pickHead()
+                    : popKind === 'addw'
+                      ? addWidgetHead()
             : '<i class="codicon codicon-plug"></i><b>MCP servers</b>';
   const body =
     popKind === 'usage' ? usageHtml(s.usage)
@@ -853,6 +857,7 @@ export function renderPop(s: MissionState) {
     : popKind === 'tpl' ? fillBody()
     : popKind === 'tpl-edit' ? editBody(s)
     : popKind === 'tpl-pick' ? pickBody(s)
+    : popKind === 'addw' ? addWidgetBody(s)
     : mcpHtml(s);
   const h = document.getElementById('dpop-head');
   const b = document.getElementById('dpop-body');
@@ -879,6 +884,7 @@ export function renderPop(s: MissionState) {
     if (popKind === 'connect') afterConnectRender();
     if (popKind === 'tpl') afterFillRender();
     if (popKind === 'tpl-edit') editLive();
+    if (popKind === 'addw') focusAddWidget();
   }
   if (popKind === 'svc') serviceEditLive(s);
 }
@@ -980,6 +986,7 @@ export function renderDeck(s: MissionState, dirty: ReadonlySet<string> | null = 
     renderTemplates(s);
     syncFilterInputs();
   }
+  if (need('widgets', 'deckLayout')) renderCustomWidgets(s);
   renderPop(s);
   tickClocks();
 }

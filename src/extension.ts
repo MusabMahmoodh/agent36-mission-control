@@ -7,6 +7,7 @@ import type { DeployTarget, FileActivity, InboxAction, InboxItem, MissionState, 
 import { Inbox } from './inbox';
 import { CONFIG_FILE, DeployConfig, loadConfig, MCConfig, patchConfigFile, readConfigFile } from './config';
 import { buildContext, TemplateStore } from './templates';
+import { WidgetManager } from './widgets/manager';
 import { errMsg, git, IGNORED_DIR, isInside, run as run_ } from './util';
 import { changedFiles, getBranch, getRemote, getTopLevel, isRepo, localInfo, Remote, worktrees } from './workspace/gitLocal';
 import { FileActivityTracker } from './workspace/activity';
@@ -64,6 +65,7 @@ class Controller implements vscode.Disposable {
   private notifView?: SideViewProvider;
   private usage = new UsageScanner();
   private svcMon?: ServiceMonitor;
+  private widgets?: WidgetManager;
   private svcDeploy = new Map<string, NonNullable<ServiceState['deploy']>>();
   private metrics?: FileMetrics;
   private sys = new SystemMonitor(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
@@ -157,6 +159,46 @@ class Controller implements vscode.Disposable {
       this.inbox.op('readAll');
       this.fire();
     });
+    // custom widgets: "+ Add widget" asks what to show and hands the spec to an agent; Validate runs one source once
+    reg('agent36.addWidget', async () => {
+      if (!this.widgets) return void vscode.window.showWarningMessage('Open a folder first.');
+      const ask = await vscode.window.showInputBox({ prompt: 'What should the widget show?', placeHolder: 'my unread email · next 5 meetings · open Sentry issues · outdated packages', ignoreFocusOut: true });
+      if (!ask?.trim()) return;
+      const scope = await vscode.window.showQuickPick(
+        [
+          { label: 'This project', description: '.mission-control/widgets (shared with the repo)', id: 'project' as const },
+          { label: 'Every project', description: '~/.agent36/widgets (personal, e.g. email)', id: 'user' as const },
+        ],
+        { placeHolder: 'Where should it live?' },
+      );
+      if (scope) await this.widgets.add(ask, this.widgets.lastAgent(), scope.id);
+    });
+    reg('agent36.validateWidget', async (id?: string) => {
+      if (!this.widgets) return;
+      const pick = id ?? (await vscode.window.showQuickPick(this.widgets.ids(), { placeHolder: 'Which widget?' }));
+      if (!pick) return;
+      const r = await this.widgets.validate(pick);
+      this.log(`validate widget: ${r.message}`);
+      void (r.ok ? vscode.window.showInformationMessage(r.message) : vscode.window.showErrorMessage(r.message, 'Fix with agent').then((p) => p && this.widgets?.fix(pick)));
+      return r;
+    });
+    if (this.root) {
+      this.widgets = new WidgetManager({
+        ctx: this.ctx,
+        root: this.root,
+        active: () => !!DashboardPanel.current?.panel.visible && !this.state.breakTime,
+        onChange: () => {
+          this.state.widgets = this.widgets?.list() ?? [];
+          this.fire();
+        },
+        log: (m) => this.log(m),
+        openClaude: (prompt) => this.openClaudeSession(undefined, prompt),
+        openFile: (abs) => this.openFileSmart(abs),
+      });
+      this.disposables.push(this.widgets);
+      this.widgets.reload();
+      this.every(5000, () => this.widgets?.tick());
+    }
 
     const onMsg = (m: WebviewMessage, reply: (x: unknown) => void) => this.onMessage(m, reply);
     this.notifView = new SideViewProvider(this.ctx.extensionUri, 'notifications', () => this.state, onMsg, this.emitter.event, true);
@@ -1677,6 +1719,19 @@ class Controller implements vscode.Disposable {
         else if (m.op === 'extend') this.extendBreak(m.minutes ?? 5);
         else this.endBreak(false);
         return;
+      case 'widgets': {
+        const w = this.widgets;
+        if (!w) return;
+        if (m.op === 'add') void w.add(m.ask, m.agent, m.scope);
+        else if (m.op === 'secret') void w.setSecret(m.name);
+        else if (m.op === 'copy') void vscode.env.clipboard.writeText(String(m.text).slice(0, 4000));
+        else if (m.op === 'approve') void w.approve(m.id);
+        else if (m.op === 'refresh') w.refresh(m.id);
+        else if (m.op === 'open') void w.open(m.id);
+        else if (m.op === 'fix') void w.fix(m.id);
+        else if (m.op === 'validate') void vscode.commands.executeCommand('agent36.validateWidget', m.id);
+        return;
+      }
       case 'templates': {
         // user templates → globalState; project templates → .mission-control.json (the file watcher reloads too)
         const done = m.op === 'save' ? this.tpl.save(m.template, m.template.scope === 'project' ? 'project' : 'user', m.previousScope) : this.tpl.remove(m.id, m.scope);

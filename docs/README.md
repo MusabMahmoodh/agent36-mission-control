@@ -7,4 +7,5 @@
 | [Configuration](configuration.md) | All settings, `.mission-control.json`, tokens, layouts |
 | [Architecture](architecture.md) | How it works inside: data sources, state sync, performance |
 | [Providers & integrations](providers.md) | Adding a deployment platform, git host, inbox rule or coding agent |
+| [Custom widgets](custom-widgets.md) | Ask for a widget and an agent writes it: the spec, the rules enforced in code, examples |
 | [Troubleshooting & FAQ](faq.md) | Common issues and answers |
