@@ -584,3 +584,10 @@ body.pv-on .pvmode { display: grid; grid-template-columns: 230px minmax(0, 1fr);
 .sess-q:focus { border-color: var(--cyan); }
 body[data-theme='vscode'] .sess-q { background: var(--vscode-input-background); color: var(--vscode-input-foreground); border-color: var(--vscode-input-border, transparent); }
 .psess-note { font-size: 11px; padding: 8px 6px 2px; display: flex; gap: 6px; align-items: flex-start; }
+#d-sessions .card-body { max-height: 380px; overflow: auto; padding-top: 2px; }
+#d-sessions .head-extra { flex: 1; }
+#d-sessions .sess-q { margin-left: 0; }
+.tool-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.tool-row .codicon { font-size: 15px; color: var(--dim); }
+.tool-acts { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.tiny-h { font-size: 11px; margin-left: 6px; }

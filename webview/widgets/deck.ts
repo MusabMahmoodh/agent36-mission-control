@@ -32,6 +32,7 @@ export function deckShell(codeCard: string) {
         <div class="tiles" id="kpis"></div>
       </section>
       <div id="cmdslot"></div>
+      ${card('d-sessions', '<i class="codicon codicon-history"></i>', 'Sessions', '<input id="sess-q2" class="sess-q" placeholder="Search sessions…" autocomplete="off" />')}
     </main>
     <aside class="colR">
       <section class="card dk agentx" id="d-agent">
@@ -676,6 +677,13 @@ function invalidatePop() {
 let sessQ = '';
 export function setSessionQuery(q: string) {
   sessQ = q;
+  const other = document.querySelectorAll<HTMLInputElement>('#sess-q, #sess-q2');
+  for (const i of other) if (document.activeElement !== i && i.value !== q) i.value = q;
+}
+
+/** The Sessions card: the same list as the popover, always visible. */
+export function renderSessionsCard(s: MissionState) {
+  setHtml('b-d-sessions', sessionsHtml(s));
 }
 
 /** Like Claude Code's session picker: running first, then recent, searchable; click opens it in Claude Code. */
@@ -727,6 +735,33 @@ function mcpHtml(s: MissionState) {
     .join('')}<div class="unote">From <code>~/.claude.json</code> and <code>.mcp.json</code>; usage from Claude Code transcripts (7 days). Secret values are never shown.</div>`;
 }
 
+// popular coding agents offered for install when missing (marketplace ids)
+const SUGGEST: [string, string][] = [
+  ['anthropic.claude-code', 'Claude Code'],
+  ['github.copilot-chat', 'GitHub Copilot'],
+  ['openai.chatgpt', 'Codex'],
+  ['google.geminicodeassist', 'Gemini Code Assist'],
+];
+
+/** Header "Agents" menu: every installed coding agent with its open actions (Claude's side panel is the right-hand one). */
+function toolsHtml(s: MissionState) {
+  const installed = s.agents.tools.filter((t) => t.installed);
+  const ICON: Record<string, string> = { 'anthropic.claude-code': 'sparkle', 'github.copilot-chat': 'copilot', 'openai.chatgpt': 'hubot', 'google.geminicodeassist': 'star-full' };
+  const rows = installed
+    .map(
+      (t) => `<div class="tool-row"><i class="codicon codicon-${ICON[t.id] ?? 'hubot'}"></i><b>${esc(t.name)}</b><span class="tool-acts">${t.actions
+        .map((a, i) => cmd(esc(a.label === 'Side panel' ? 'Side panel (right)' : a.label), a.command, a.args ?? [], `xs ${i === 0 || a.label === 'Side panel' ? 'primary' : ''}`))
+        .join('')}</span></div>`,
+    )
+    .join('');
+  const missing = SUGGEST.filter(([id]) => !installed.some((t) => t.id === id));
+  return `${rows || '<div class="empty sm">No coding-agent extensions installed.</div>'}${
+    missing.length
+      ? `<div class="psess-g">Not installed</div>${missing.map(([id, name]) => `<div class="tool-row dim"><i class="codicon codicon-extensions"></i><span>${esc(name)}</span><span class="tool-acts">${cmd('Install', 'workbench.extensions.search', [id], 'xs')}</span></div>`).join('')}`
+      : ''
+  }${s.agents.terminals.length ? `<div class="psess-g">Agent terminals</div>${s.agents.terminals.map((t) => `<div class="tool-row"><i class="codicon codicon-terminal"></i><a class="lnk" data-term="${esc(t)}">${esc(t)}</a></div>`).join('')}` : ''}`;
+}
+
 export function renderPop(s: MissionState) {
   if (!popKind) return;
   const head =
@@ -734,8 +769,10 @@ export function renderPop(s: MissionState) {
       ? '<i class="codicon codicon-dashboard"></i><b>Claude usage</b>'
       : popKind === 'sessions'
         ? `<i class="codicon codicon-robot"></i><b>Sessions</b><input id="sess-q" class="sess-q" placeholder="Search sessions…" autocomplete="off" />${cmd('<i class="codicon codicon-add"></i>', 'agent36.newAgent', [], 'xs icon', 'Launch an agent')}`
-        : '<i class="codicon codicon-plug"></i><b>MCP servers</b>';
-  const body = popKind === 'usage' ? usageHtml(s.usage) : popKind === 'sessions' ? sessionsHtml(s) : mcpHtml(s);
+        : popKind === 'tools'
+          ? '<i class="codicon codicon-layout-sidebar-right"></i><b>Open an agent</b><span class="dim tiny-h">opens beside the dashboard</span>'
+          : '<i class="codicon codicon-plug"></i><b>MCP servers</b>';
+  const body = popKind === 'usage' ? usageHtml(s.usage) : popKind === 'sessions' ? sessionsHtml(s) : popKind === 'tools' ? toolsHtml(s) : mcpHtml(s);
   const h = document.getElementById('dpop-head');
   const b = document.getElementById('dpop-body');
   if (h && head !== lastHead) {
@@ -805,6 +842,7 @@ export function renderDeck(s: MissionState, dirty: ReadonlySet<string> | null = 
   if (need('inbox', 'snoozedUntil', 'git', 'deploys', 'claudeInstalled', 'agents', 'triedAgentMode')) renderNotifsMini(s);
   if (need('todos')) renderTodo(s);
   if (need('agents')) renderStage(s);
+  if (need('agents')) renderSessionsCard(s);
   if (need('agents', 'mcp', 'usage')) renderTiles(s);
   if (need('agents', 'files')) renderAgent(s);
   renderPop(s);

@@ -172,7 +172,7 @@ body[data-mode='compact'] .brand-sub { max-width: 60vw; }
 @keyframes pingo { from { transform: scale(1); opacity: 0.8; } to { transform: scale(2.6); opacity: 0; } }
 
 .tag { font-size: 9.5px; letter-spacing: 0.12em; border: 1px solid var(--line-strong); color: var(--dim); padding: 0 5px; border-radius: 5px; flex: none; }
-.tag.bot { color: var(--magenta); border-color: rgba(var(--a2), 0.45); background: rgba(var(--a2), 0.08); }
+.tag.ai { color: var(--magenta); border-color: rgba(var(--a2), 0.45); background: rgba(var(--a2), 0.08); }
 .time { color: var(--dim); font-family: var(--mono); font-size: 11px; flex: none; }
 
 /* ───────── agents */

@@ -83,7 +83,7 @@ function fileRow(path: string, name: string, depth: number, f: FileActivity | un
   const st = f ? (f.status === '?' ? 'U' : f.status) : '';
   return `<div class="fr file ${f ? 'chg' : ''} ${f?.byAgent ? 'ag' : ''} ${fresh ? 'fresh' : ''} ${st === 'D' ? 'gone' : ''}" style="--d:${depth}" data-file="${esc(path)}" title="${esc(path)}${f?.byAgent ? `\nedited by ${esc(f.byAgent)}` : ''}">
     <span class="caret"></span>${fileIcon(name)}<span class="fname">${esc(name)}</span>
-    ${f?.byAgent ? '<span class="tag bot">AGENT</span>' : ''}
+    ${f?.byAgent ? '<span class="tag ai">AGENT</span>' : ''}
     <span class="tfill"></span>
     ${f && (f.added || f.removed) ? `<span class="tdelta"><span class="add">+${f.added}</span> <span class="del">−${f.removed}</span></span>` : ''}
     ${st ? `<span class="st st-${st === 'U' ? 'u' : st}">${st}</span>` : ''}
@@ -153,7 +153,7 @@ export function renderFiles(s: MissionState, root: TN, redraw: () => void): stri
       const open = ui.fopen[p] ?? (!!c?.n && depth < 3);
       rows.push(`<div class="fr dir ${c?.n ? 'chg' : ''} ${c?.agent ? 'ag' : ''} ${c?.recent ? 'recent' : ''}" style="--d:${depth}" data-fopen="${esc(p)}" data-open="${open ? 1 : 0}" title="${esc(p)} — ${count.toLocaleString()} files">
         <span class="caret">${open ? '▾' : '▸'}</span><span class="dicon ${open ? 'open' : ''}"></span><span class="dname">${esc(name)}</span>
-        ${c?.agent ? '<span class="tag bot">AGENT</span>' : ''}
+        ${c?.agent ? '<span class="tag ai">AGENT</span>' : ''}
         ${c?.n ? `<span class="fbadge" title="${c.n} changed">${c.n}</span>` : ''}
         <span class="tfill"></span>
         ${c?.n ? `<span class="tdelta"><span class="add">+${c.add}</span> <span class="del">−${c.del}</span></span>` : ''}

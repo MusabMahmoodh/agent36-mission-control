@@ -14,10 +14,14 @@ import { within } from './live';
 
 const MAX_EVENTS = 40;
 const BOOTSTRAP_BYTES = 600_000;
-const LOOKBACK_MS = 3 * 24 * 3600_000;
+const LOOKBACK_MS = 14 * 24 * 3600_000; // like Claude Code's session picker
 
 interface Internal extends AgentSession {
   lastStopReason?: string;
+  /** Name the user gave the session (/rename, tab rename) and the agent name: they win over the AI title. */
+  customTitle?: string;
+  agentName?: string;
+  aiTitle?: string;
   lastRecordAt: number;
   waitingAt?: number;
   hookAt?: number;
@@ -140,7 +144,10 @@ export class ClaudeWatcher {
           let chunk = (this.partial.get(file) ?? '') + text;
           const lines = chunk.split('\n');
           this.partial.set(file, lines.pop() ?? '');
-          if (prev === undefined && start > 0) lines.shift(); // started mid-line
+          if (prev === undefined && start > 0) {
+            lines.shift(); // started mid-line
+            await this.scanNames(file, start, path.basename(f, '.jsonl'));
+          }
           const fallbackId = path.basename(f, '.jsonl');
           for (const line of lines) {
             if (!line.trim()) continue;
@@ -213,7 +220,15 @@ export class ClaudeWatcher {
       case 'summary': {
         const s = this.session(id);
         const t = r.aiTitle || r.summary || r.title;
-        if (t) s.title = String(t).slice(0, 120);
+        if (t) s.aiTitle = String(t).slice(0, 120);
+        return;
+      }
+      case 'custom-title': {
+        if (r.customTitle) this.session(id).customTitle = String(r.customTitle).slice(0, 120);
+        return;
+      }
+      case 'agent-name': {
+        if (r.agentName) this.session(id).agentName = String(r.agentName).slice(0, 120);
         return;
       }
       case 'last-prompt': {
@@ -347,6 +362,29 @@ export class ClaudeWatcher {
     return undefined;
   }
 
+  /** Read only the name records (custom-title / agent-name) from the first `end` bytes of a transcript. */
+  private async scanNames(file: string, end: number, fallbackId: string) {
+    await new Promise<void>((resolve) => {
+      let rest = '';
+      const stream = fs.createReadStream(file, { start: 0, end: Math.max(0, end - 1), encoding: 'utf8', highWaterMark: 256 * 1024 });
+      const take = (line: string) => {
+        if (!line.includes('"custom-title"') && !line.includes('"agent-name"')) return;
+        try {
+          this.ingest(JSON.parse(line), fallbackId);
+        } catch {
+          /* partial */
+        }
+      };
+      stream.on('data', (chunk: string | Buffer) => {
+        const parts = (rest + chunk).split('\n');
+        rest = parts.pop() ?? '';
+        for (const p of parts) take(p);
+      });
+      stream.on('end', () => (take(rest), resolve()));
+      stream.on('error', () => resolve());
+    });
+  }
+
   has(id: string): boolean {
     return this.sessions.has(id);
   }
@@ -412,7 +450,7 @@ export class ClaudeWatcher {
     for (const s of list) {
       const age = now - s.lastRecordAt;
       for (const [id, b] of s.bg) if ((b.until && now > b.until + 60_000) || now - b.t > 12 * 3600_000) s.bg.delete(id); // timed out / never heard back
-      if (s.proc && (!s.title || s.title === 'Claude session') && s.proc.name) s.title = s.proc.name;
+      s.title = s.customTitle || s.agentName || s.aiTitle || (s.proc?.name && !/^[a-z0-9]+-\d+$/i.test(s.proc.name) ? s.proc.name : '') || 'Claude session';
       // untitled sessions read better by what they were asked to do
       if ((!s.title || s.title === 'Claude session' || /^[a-z0-9]+-\d+$/i.test(s.title)) && s.lastPrompt) s.title = s.lastPrompt.replace(/\s+/g, ' ').slice(0, 70);
       if (s.proc && s.lastRecordAt === 0) s.lastActivity = new Date(s.proc.statusAt ?? s.proc.startedAt ?? now).toISOString();
@@ -460,7 +498,7 @@ export class ClaudeWatcher {
     return list
       .sort((a, b) => order[a.status] - order[b.status] || Number(!!b.proc) - Number(!!a.proc) || b.lastActivity.localeCompare(a.lastActivity))
       .slice(0, 40)
-      .map(({ files, times, lastStopReason, lastRecordAt, waitingAt, hookAt, bg, proc, ...pub }) => ({ ...pub, events: pub.events.slice(0, 12) }));
+      .map(({ files, times, lastStopReason, lastRecordAt, waitingAt, hookAt, bg, proc, customTitle, agentName, aiTitle, ...pub }) => ({ ...pub, events: pub.events.slice(0, 12) }));
   }
 
   /** file (relative) -> session title, for edits in the last `ms`. */

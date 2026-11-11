@@ -108,7 +108,7 @@ function renderList(s: MissionState, root: TN): string {
     return `<div class="tr leaf ${fresh ? 'fresh' : ''}" style="--d:${depth}">
       <span class="st st-${f.status === '?' ? 'u' : f.status}">${f.status === '?' ? 'U' : f.status}</span>
       ${fileLink(f.path, f.path.split('/').pop())}
-      ${f.byAgent ? `<span class="tag bot" title="${esc(f.byAgent)}">AGENT</span>` : ''}
+      ${f.byAgent ? `<span class="tag ai" title="${esc(f.byAgent)}">AGENT</span>` : ''}
       <span class="tfill"></span>
       <span class="tdelta">${f.added || f.removed ? `<span class="add">+${f.added}</span> <span class="del">−${f.removed}</span>` : ''}</span>
       ${agoEl(f.lastTouched)}
@@ -136,7 +136,7 @@ function renderList(s: MissionState, root: TN): string {
       rows.push(`<div class="tr dir ${k.ch.n ? 'chg' : ''} ${k.ch.agent ? 'ag' : ''} ${k.ch.recent ? 'recent' : ''}" style="--d:${depth}" data-toggle="${esc(k.path)}" data-open="${open ? 1 : 0}">
         <span class="caret">${hasKids ? (open ? '▾' : '▸') : '·'}</span>
         <span class="tn">${esc(label)}</span>
-        ${k.ch.agent ? '<span class="tag bot">AGENT</span>' : ''}
+        ${k.ch.agent ? '<span class="tag ai">AGENT</span>' : ''}
         ${deps}
         <span class="tfill"></span>
         ${depth === 0 ? `<span class="tbar"><i class="${k.ch.agent ? 'ag' : ''}" style="width:${Math.max(3, width).toFixed(0)}%"></i></span>` : ''}

@@ -7,7 +7,7 @@ import { renderInbox, renderNotifCenter, renderNotifPop } from './widgets/inbox'
 import { onDirListing } from './widgets/files';
 import { onInsights, rescanDisk } from './widgets/insights';
 import { breakPopover, syncBreak } from './breakfx';
-import { closePop, deckShell, openPop, renderDeck, renderPop, setSessionQuery, tickClocks, tickRotation, touchGit } from './widgets/deck';
+import { closePop, deckShell, openPop, renderDeck, renderPop, renderSessionsCard, setSessionQuery, tickClocks, tickRotation, touchGit } from './widgets/deck';
 import { syncNative } from './native';
 import { isCodeFull, setCodeFull } from './codefocus';
 import { isEditing, resetLayout, syncLayout, toggleEdit, toggleWidget } from './layout';
@@ -134,6 +134,7 @@ function renderHeader(s: MissionState) {
     'actions',
     [
       cmd('<i class="codicon codicon-add"></i> Agent', 'agent36.newAgent', [], 'primary', 'Launch an agent (Ctrl+Alt+N)'),
+      MODE === 'full' ? `<button class="btn" data-pop="tools" id="t-tools" title="Open Claude Code, Copilot, Codex… beside the dashboard"><i class="codicon codicon-layout-sidebar-right"></i> Agents <i class="codicon codicon-chevron-down"></i></button>` : '',
       MODE === 'full' ? cmd(s.agentMode ? '<i class="codicon codicon-layout"></i> Agent Mode: On' : '<i class="codicon codicon-layout"></i> Agent Mode', 'agent36.toggleAgentMode', [], s.agentMode ? 'on' : '', 'Dashboard · agent · terminal layout (Ctrl+Alt+A)') : '',
       MODE === 'full' ? `<button class="btn ${ui.pv ? 'on' : ''}" data-pv="1" title="Preview your app while agents work (the browser takes the screen)"><i class="codicon codicon-browser"></i> Preview</button>` : '',
       MODE === 'full' ? `<button class="btn icon ${isEditing() ? 'on' : ''}" data-layout-edit="${isEditing() ? '0' : '1'}" title="Customize layout: hide, show and move widgets"><i class="codicon codicon-layout-panel"></i></button>` : '',
@@ -428,9 +429,12 @@ document.addEventListener('submit', (e) => {
 let qTimer: ReturnType<typeof setTimeout> | undefined;
 document.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
-  if (t.id === 'sess-q') {
+  if (t.id === 'sess-q' || t.id === 'sess-q2') {
     setSessionQuery(t.value);
-    if (S) renderPop(S);
+    if (S) {
+      renderPop(S);
+      renderSessionsCard(S);
+    }
     return;
   }
   if (t.id !== 'code-q') return;

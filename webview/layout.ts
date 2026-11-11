@@ -15,6 +15,7 @@ export const WIDGETS: { id: string; label: string; icon: string; col: Col }[] = 
   { id: 'd-todo', label: 'Todo', icon: 'checklist', col: 'L' },
   { id: 'hero', label: 'Agents', icon: 'robot', col: 'C' },
   { id: 'cmdbar', label: 'Command bar', icon: 'sparkle', col: 'C' },
+  { id: 'd-sessions', label: 'Sessions', icon: 'history', col: 'C' },
   { id: 'd-agent', label: 'Agent detail', icon: 'debug-console', col: 'R' },
   { id: 'w-code', label: 'Codebase', icon: 'list-tree', col: 'R' },
 ];

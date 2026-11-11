@@ -5,7 +5,7 @@ import { MODE, agoEl, cmd, dot, esc, link, setHtml, ui } from '../core';
 function prRow(p: PullRequest, compact: boolean) {
   const rv = { approved: 'ok', changes: 'fail', pending: 'pending', none: 'idle' }[p.reviewState];
   return `<li class="pr ${p.ci}">
-    <div class="pr-top">${dot(p.ci, p.ciSummary)}<span class="num">#${esc(p.number)}</span>${link(esc(p.title), p.url, 'pr-title')}${p.draft ? '<span class="tag">DRAFT</span>' : ''}${p.isBot ? '<span class="tag bot">AGENT</span>' : ''}${agoEl(p.updatedAt)}</div>
+    <div class="pr-top">${dot(p.ci, p.ciSummary)}<span class="num">#${esc(p.number)}</span>${link(esc(p.title), p.url, 'pr-title')}${p.draft ? '<span class="tag">DRAFT</span>' : ''}${p.isBot ? '<span class="tag ai">AGENT</span>' : ''}${agoEl(p.updatedAt)}</div>
     ${compact ? '' : `<div class="pr-meta"><span class="mono">⎇ ${esc(p.branch)}</span><span>@${esc(p.author)}</span><span class="ci ${p.ci}">CI: ${esc(p.ciSummary)}</span><span class="rv ${rv}">${esc(p.reviews)}</span></div>`}
   </li>`;
 }
