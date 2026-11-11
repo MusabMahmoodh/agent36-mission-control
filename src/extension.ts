@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { BreakFx, BreakState, DirListing, TodoItem } from './shared/types';
+import { dirKey } from './shared/types';
 import type { DeployTarget, FileActivity, InboxAction, InboxItem, MissionState, WebviewMessage } from './shared/types';
 import { Inbox } from './inbox';
 import { CONFIG_FILE, DeployConfig, loadConfig, MCConfig, patchConfigFile, readConfigFile } from './config';
@@ -1066,7 +1067,7 @@ class Controller implements vscode.Disposable {
   }
 
   private listDir(dir: string, q?: string): DirListing {
-    const key = `${this.state.arch.builtAt ?? ''}#${this.state.arch.linesAt ?? 0}`;
+    const key = dirKey(this.state.arch);
     if (q !== undefined) {
       const needle = q.trim().toLowerCase();
       const matches: string[] = [];

@@ -1,4 +1,5 @@
 import type { DirListing, FileActivity, MissionState } from '../../src/shared/types';
+import { dirKey } from '../../src/shared/types';
 import { ago, esc, post, ui } from '../core';
 import type { TN } from './code';
 
@@ -35,10 +36,9 @@ let rerender: () => void = () => {};
 /** Messages from the extension (listDir replies). */
 export function onDirListing(m: DirListing, redraw: () => void) {
   rerender = redraw;
-  if (m.key !== cacheKey) {
-    cache.clear();
-    cacheKey = m.key;
-  }
+  // Only renderFiles() decides the current key (from state). A reply for another key is stale:
+  // drop it. Clearing the cache here instead could ping-pong forever and flood the extension host.
+  if (cacheKey && m.key !== cacheKey) return;
   if (m.q !== undefined) {
     if (m.q === ui.q.trim()) search = { q: m.q, matches: m.matches ?? [], total: m.total ?? 0 };
   } else if (m.path !== undefined) {
@@ -94,13 +94,13 @@ function fileRow(path: string, name: string, depth: number, f: FileActivity | un
 
 export function renderFiles(s: MissionState, root: TN, redraw: () => void): string {
   rerender = redraw;
-  const key = s.arch.builtAt ?? '';
+  const key = dirKey(s.arch);
   if (key !== cacheKey) {
     cache.clear();
     pending.clear();
     cacheKey = key;
   }
-  if (!key) return `<div class="empty">${s.arch.building ? '<div class="scan"></div>Indexing files…' : 'No files indexed yet.'}</div>`;
+  if (!s.arch.builtAt) return `<div class="empty">${s.arch.building ? '<div class="scan"></div>Indexing files…' : 'No files indexed yet.'}</div>`;
 
   const now = Date.now();
   const byPath = new Map(s.files.map((f) => [f.path, f]));

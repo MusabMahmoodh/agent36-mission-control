@@ -632,3 +632,10 @@ body.pv-on .pvmode { display: grid; grid-template-columns: 230px minmax(0, 1fr);
 .pv-empty { margin: auto; display: grid; justify-items: center; gap: 10px; max-width: 460px; text-align: center; color: var(--dim); padding: 30px; }
 .pv-empty .codicon-browser { font-size: 40px; opacity: 0.6; }
 .pv-empty b { color: var(--text); font-size: 15px; }
+
+.psess { grid-template-columns: 24px minmax(0, 1fr) auto auto; }
+.psess .time { min-width: 28px; text-align: right; }
+.psess-g { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--dim); padding: 8px 6px 4px; }
+.sess-q { flex: 1; min-width: 80px; margin-left: 6px; background: rgba(var(--deep), 0.5); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; font: 12px var(--sans); outline: 0; }
+.sess-q:focus { border-color: var(--cyan); }
+body[data-theme='vscode'] .sess-q { background: var(--vscode-input-background); color: var(--vscode-input-foreground); border-color: var(--vscode-input-border, transparent); }

@@ -441,7 +441,7 @@ export class ClaudeWatcher {
     const order = { waiting: 0, working: 1, idle: 2, done: 3 } as const;
     return list
       .sort((a, b) => order[a.status] - order[b.status] || Number(!!b.proc) - Number(!!a.proc) || b.lastActivity.localeCompare(a.lastActivity))
-      .slice(0, 16)
+      .slice(0, 40)
       .map(({ files, times, lastStopReason, lastRecordAt, waitingAt, hookAt, bg, proc, ...pub }) => ({ ...pub, events: pub.events.slice(0, 12) }));
   }
 

@@ -7,7 +7,7 @@ import { renderInbox, renderNotifCenter, renderNotifPop } from './widgets/inbox'
 import { onDirListing } from './widgets/files';
 import { onInsights, rescanDisk } from './widgets/insights';
 import { breakPopover, syncBreak } from './breakfx';
-import { closePop, deckShell, openPop, renderDeck, renderSystemOnly, tickClocks, tickRotation, touchGit } from './widgets/deck';
+import { closePop, deckShell, openPop, renderDeck, renderPop, renderSystemOnly, setSessionQuery, tickClocks, tickRotation, touchGit } from './widgets/deck';
 import { syncNative } from './native';
 import { isCodeFull, setCodeFull } from './codefocus';
 import { isEditing, resetLayout, syncLayout, toggleEdit, toggleWidget } from './layout';
@@ -404,6 +404,11 @@ document.addEventListener('submit', (e) => {
 let qTimer: ReturnType<typeof setTimeout> | undefined;
 document.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
+  if (t.id === 'sess-q') {
+    setSessionQuery(t.value);
+    if (S) renderPop(S);
+    return;
+  }
   if (t.id !== 'code-q') return;
   clearTimeout(qTimer);
   qTimer = setTimeout(() => {

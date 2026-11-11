@@ -134,7 +134,7 @@ const state = {
 const stub = (ui) => `
 window.__APP=${JSON.stringify(pathToFileURL(path.join(ROOT, 'scripts/preview-app.html')).href)};window.__INS=${JSON.stringify(MOCK_INS)};window.__HOT=${JSON.stringify(MOCK_HOT)};window.__DISK=${JSON.stringify(MOCK_DISK)};
 window.__FILES=${JSON.stringify(FILES)};
-window.__KEY=${JSON.stringify(state.arch.builtAt)};
+window.__KEY=${JSON.stringify(`${state.arch.builtAt ?? ""}#${state.arch.linesAt ?? 0}`)};
 function __list(m){
   if(m.q!==undefined){const q=m.q.toLowerCase();const mt=__FILES.filter(f=>f.toLowerCase().includes(q));return {type:'dir',key:__KEY,q:m.q,matches:mt,total:mt.length};}
   const d=m.path||'';const dirs=new Map();const files=[];

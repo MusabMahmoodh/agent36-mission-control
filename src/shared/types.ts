@@ -405,3 +405,8 @@ export type WebviewMessage =
   | { type: 'disk'; force?: boolean }
   | { type: 'todo'; op: 'add' | 'toggle' | 'remove'; id?: string; text?: string }
   | { type: 'break'; op: 'start' | 'end' | 'extend'; minutes?: number; fx?: string };
+
+/** Cache key for Files-tree listings. The extension stamps replies with it and the webview compares against it: both must use this. */
+export function dirKey(arch: { builtAt?: string; linesAt?: number }): string {
+  return `${arch.builtAt ?? ''}#${arch.linesAt ?? 0}`;
+}

@@ -637,24 +637,46 @@ export function closePop() {
 }
 
 let lastPop = '';
+let lastHead = '';
 function invalidatePop() {
   lastPop = '';
+  lastHead = '';
 }
 
+let sessQ = '';
+export function setSessionQuery(q: string) {
+  sessQ = q;
+}
+
+/** Like Claude Code's session picker: running first, then recent, searchable; click opens it in Claude Code. */
 function sessionsHtml(s: MissionState) {
-  const list = activeSessions(s);
-  if (!list.length) return `<div class="empty sm">No agent sessions right now.<br>${cmd('<i class="codicon codicon-add"></i> Launch an agent', 'agent36.newAgent', [], 'primary')}</div>`;
-  return list
-    .map((a) => {
-      const ev = currentEvent(a);
-      const what = a.status === 'waiting' ? `<b class="warn">${esc(a.statusNote || 'Needs you')}</b>` : a.status === 'working' && a.bgTasks && a.statusNote ? `<i class="codicon codicon-watch"></i> ${esc(a.statusNote)}` : a.status === 'working' && ev ? `${VERB[ev.kind][0]} <span class="mono">${esc(toastText(ev))}</span>` : a.status === 'idle' ? 'waiting for your next prompt' : `finished ${ago(a.lastActivity)} ago`;
-      return `<div class="psess ${a.status}" style="--bot:${hue(a.id)}" data-pick-session="${esc(a.id)}" title="Show in the agent panel and open in Claude Code">
-        <span class="av sm">${glyph(a.id)}</span>
-        <span class="psess-m"><b>${esc(a.title)}</b><small>${what}${a.alive ? ` · pid ${a.pid}` : ''}</small></span>
-        <span class="spill ${a.status === 'working' ? 'live' : a.status === 'waiting' ? 'warn' : 'mute'}">${a.status === 'working' ? 'Working' : a.status === 'waiting' ? 'Needs you' : a.status === 'idle' ? 'Idle' : 'Done'}</span>
-      </div>`;
-    })
-    .join('');
+  const q = sessQ.trim().toLowerCase();
+  const all = s.agents.sessions.filter((a) => !q || a.title.toLowerCase().includes(q) || (a.lastPrompt ?? '').toLowerCase().includes(q));
+  const isRunning = (a: AgentSession) => (a.alive && a.status !== 'done') || a.status === 'working' || a.status === 'waiting';
+  const running = all.filter(isRunning);
+  const recent = all.filter((a) => !isRunning(a)).sort((x, y) => y.lastActivity.localeCompare(x.lastActivity));
+  if (!s.agents.sessions.length) return `<div class="empty sm">No Claude Code sessions in this workspace yet.<br>${cmd('<i class="codicon codicon-add"></i> Launch an agent', 'agent36.newAgent', [], 'primary')}</div>`;
+  const row = (a: AgentSession) => {
+    const ev = currentEvent(a);
+    const what =
+      a.status === 'waiting'
+        ? `<b class="warn">${esc(a.statusNote || 'Needs you')}</b>`
+        : a.status === 'working' && a.bgTasks && a.statusNote
+          ? `<i class="codicon codicon-watch"></i> ${esc(a.statusNote)}`
+          : a.status === 'working' && ev
+            ? `${VERB[ev.kind][0]} <span class="mono">${esc(toastText(ev))}</span>`
+            : a.status === 'idle'
+              ? 'waiting for your next prompt'
+              : esc((a.lastPrompt ?? '').slice(0, 80));
+    const tag = isRunning(a) ? `<span class="spill ${a.status === 'working' ? 'live' : a.status === 'waiting' ? 'warn' : 'mute'}">${a.status === 'working' ? 'Working' : a.status === 'waiting' ? 'Needs you' : 'Idle'}</span>` : '';
+    return `<div class="psess ${a.status}" style="--bot:${hue(a.id)}" data-pick-session="${esc(a.id)}" title="Open in Claude Code and show in the agent panel">
+      <span class="av sm">${glyph(a.id)}</span>
+      <span class="psess-m"><b>${esc(a.title)}</b><small>${what}</small></span>
+      ${tag}<span class="time">${ago(a.lastActivity)}</span>
+    </div>`;
+  };
+  const group = (label: string, list: AgentSession[]) => (list.length ? `<div class="psess-g">${label} <span class="dim">· ${list.length}</span></div>${list.map(row).join('')}` : '');
+  return group('Running', running) + group('Recent', recent) || `<div class="empty sm">No sessions match “${esc(sessQ)}”.</div>`;
 }
 
 function mcpHtml(s: MissionState) {
@@ -680,16 +702,20 @@ export function renderPop(s: MissionState) {
     popKind === 'usage'
       ? '<i class="codicon codicon-dashboard"></i><b>Claude usage</b>'
       : popKind === 'sessions'
-        ? `<i class="codicon codicon-robot"></i><b>Running sessions</b>${cmd('<i class="codicon codicon-add"></i>', 'agent36.newAgent', [], 'xs icon', 'Launch an agent')}`
+        ? `<i class="codicon codicon-robot"></i><b>Sessions</b><input id="sess-q" class="sess-q" placeholder="Search sessions…" value="${esc(sessQ)}" autocomplete="off" />${cmd('<i class="codicon codicon-add"></i>', 'agent36.newAgent', [], 'xs icon', 'Launch an agent')}`
         : '<i class="codicon codicon-plug"></i><b>MCP servers</b>';
   const body = popKind === 'usage' ? usageHtml(s.usage) : popKind === 'sessions' ? sessionsHtml(s) : mcpHtml(s);
-  const html = head + '\u0000' + body;
-  if (html === lastPop) return;
-  lastPop = html;
   const h = document.getElementById('dpop-head');
   const b = document.getElementById('dpop-body');
-  if (h) h.innerHTML = head + '<a class="lnk dpop-x" data-pop-close="1" title="Close"><i class="codicon codicon-close"></i></a>';
-  if (b) b.innerHTML = body;
+  if (h && head !== lastHead) {
+    lastHead = head;
+    h.innerHTML = head + '<a class="lnk dpop-x" data-pop-close="1" title="Close"><i class="codicon codicon-close"></i></a>';
+    (h.querySelector('#sess-q') as HTMLInputElement | null)?.focus();
+  }
+  if (b && body !== lastPop) {
+    lastPop = body;
+    b.innerHTML = body;
+  }
 }
 
 // ─────────────────────────────────────────── system

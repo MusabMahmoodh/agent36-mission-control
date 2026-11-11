@@ -124,5 +124,15 @@ exports.run = async function () {
   const dir = await api.message({ type: 'listDir', path: '' });
   console.log('listDir root:', dir.dirs.length, 'dirs', dir.files.length, 'files');
   assert.ok(dir.type === 'dir' && dir.files.includes('package.json'), 'listDir replies');
+  const arch = api.getState().arch;
+  assert.strictEqual(dir.key, (arch.builtAt ?? '') + '#' + (arch.linesAt ?? 0), 'listing key matches the key the Files tree expects (else it loops)');
+  // the break picker's Start button sends this message
+  void api.message({ type: 'break', op: 'start', minutes: 1, fx: 'warp' });
+  await wait(600);
+  assert.ok(api.getState().breakTime, 'break started from the dashboard message');
+  void api.message({ type: 'break', op: 'end' });
+  await wait(400);
+  assert.strictEqual(api.getState().breakTime, undefined, 'break ended from the dashboard message');
+  console.log('dashboard messages: listDir key + break start/end OK');
   console.log('ALL INTEGRATION CHECKS PASSED');
 };
