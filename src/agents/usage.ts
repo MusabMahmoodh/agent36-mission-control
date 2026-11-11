@@ -39,12 +39,17 @@ function limitLabel(l: any): string {
 
 let cfgCache: { file: string; mtime: number; json: any } | undefined;
 /** ~/.claude.json, parsed (re-read only when it changes). */
+let cfgReadAt = 0;
 export function readClaudeJson(): any {
   const f = configFile();
   if (!f) return undefined;
   try {
-    const mtime = fs.statSync(f).mtimeMs;
-    if (cfgCache?.file !== f || cfgCache.mtime !== mtime) cfgCache = { file: f, mtime, json: JSON.parse(fs.readFileSync(f, 'utf8')) };
+    const st = fs.statSync(f);
+    // Claude Code rewrites this file often: re-read at most once a minute, and never a huge one
+    if (st.size > 40 * 1024 * 1024) return cfgCache?.json;
+    if (cfgCache?.file === f && (cfgCache.mtime === st.mtimeMs || Date.now() - cfgReadAt < 60_000)) return cfgCache.json;
+    cfgReadAt = Date.now();
+    cfgCache = { file: f, mtime: st.mtimeMs, json: JSON.parse(fs.readFileSync(f, 'utf8')) };
     return cfgCache.json;
   } catch {
     return cfgCache?.json;
@@ -140,7 +145,8 @@ export class UsageScanner {
       rl.on('line', (line) => {
         pos += Buffer.byteLength(line, 'utf8') + 1;
         if (pos <= size) lastComplete = pos;
-        if (!line.includes('"assistant"')) return;
+        // only assistant records with token usage or MCP calls; never parse giant lines
+        if (line.length > 1_500_000 || !line.includes('"assistant"') || !(line.includes('"usage"') || line.includes('"mcp__'))) return;
         try {
           this.ingest(JSON.parse(line));
         } catch {

@@ -7,7 +7,7 @@ import { renderInbox, renderNotifCenter, renderNotifPop } from './widgets/inbox'
 import { onDirListing } from './widgets/files';
 import { onInsights, rescanDisk } from './widgets/insights';
 import { breakPopover, syncBreak } from './breakfx';
-import { closePop, deckShell, openPop, renderDeck, tickClocks, tickRotation, touchGit } from './widgets/deck';
+import { closePop, deckShell, openPop, renderDeck, renderSystemOnly, tickClocks, tickRotation, touchGit } from './widgets/deck';
 import { syncNative } from './native';
 import { isCodeFull, setCodeFull } from './codefocus';
 import { isEditing, resetLayout, syncLayout, toggleEdit, toggleWidget } from './layout';
@@ -239,7 +239,11 @@ window.addEventListener('message', (e) => {
     });
   } else if (m?.type === 'patch') {
     S = (m.full || !S ? { ...(S ?? {}), ...m.patch } : { ...S, ...m.patch }) as MissionState;
-    scheduleRender();
+    const keys = Object.keys(m.patch ?? {});
+    if (!m.full && MODE === 'full' && keys.length && keys.every((k) => k === 'system' || k === 'updatedAt') && document.getElementById('kpis')) {
+      renderSystemOnly(S);
+      if (isPreview()) renderPreview(S);
+    } else scheduleRender();
   } else if (m?.type === 'state') {
     S = m.state as MissionState;
     scheduleRender();

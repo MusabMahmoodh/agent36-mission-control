@@ -12,7 +12,7 @@ import type { LiveProc } from './live';
  */
 
 const MAX_EVENTS = 40;
-const BOOTSTRAP_BYTES = 1_200_000;
+const BOOTSTRAP_BYTES = 600_000;
 const LOOKBACK_MS = 3 * 24 * 3600_000;
 
 interface Internal extends AgentSession {

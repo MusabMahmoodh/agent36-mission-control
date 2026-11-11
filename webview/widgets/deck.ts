@@ -700,6 +700,11 @@ function upFor(secs: number) {
   return `${Math.max(1, Math.floor(secs / 60))}m`;
 }
 
+/** Cheap redraw when only the system sample changed. */
+export function renderSystemOnly(s: MissionState) {
+  renderSystem(s);
+}
+
 function renderSystem(s: MissionState) {
   const y = s.system;
   setHtml('h-d-sys', y ? `<span class="count" title="${esc(y.host)}">${esc(y.platform)} · ${y.cores} cores</span>` : '');

@@ -222,7 +222,11 @@ class Controller implements vscode.Disposable {
     this.every(1000, () => this.hookFeed.poll());
     this.every(10000, () => this.refreshLocal());
     this.every(30000, () => this.refreshUsage());
-    this.every(3000, () => this.sampleSystem());
+    this.every(5000, () => this.sampleSystem());
+    this.every(5 * 60_000, () => {
+      const mu = process.memoryUsage();
+      this.log(`memory: rss ${Math.round(mu.rss / 1048576)} MB, heap ${Math.round(mu.heapUsed / 1048576)} MB`);
+    });
     this.every(10 * 60_000, () => this.graph && this.refreshMetrics(this.graph.files));
     this.every(15000, () => {
       this.checkBreakReminder();
@@ -1014,7 +1018,7 @@ class Controller implements vscode.Disposable {
     if (!this.root) return;
     this.metrics ??= new FileMetrics(this.root);
     const m = this.metrics;
-    if (await m.countLines(files)) {
+    if (await m.countLines(files, !this.dirLines.size)) {
       const totals = new Map<string, number>();
       for (const f of files) {
         const n = m.linesOf(f);
@@ -1029,7 +1033,6 @@ class Controller implements vscode.Disposable {
       this.state.arch.linesAt = m.version;
       this.fire();
     }
-    await m.loadChurn();
   }
 
   private async sampleSystem() {
@@ -1037,8 +1040,10 @@ class Controller implements vscode.Disposable {
     // label agent processes with their session name when we know the pid
     const byPid = new Map(this.state.agents.sessions.filter((x) => x.pid).map((x) => [x.pid!, x.title]));
     for (const p of s.procs) p.session = byPid.get(p.pid);
+    const prev = this.state.system;
     this.state.system = s;
-    this.fire();
+    const same = prev && Math.abs(prev.cpu - s.cpu) < 3 && Math.abs(prev.memPct - s.memPct) < 1 && prev.procs.map((p) => `${p.pid}:${Math.round(p.memMB / 20)}`).join() === s.procs.map((p) => `${p.pid}:${Math.round(p.memMB / 20)}`).join();
+    if (!same) this.fire();
   }
 
   private indexFiles(files: string[]) {
@@ -1360,7 +1365,13 @@ class Controller implements vscode.Disposable {
         return;
       case 'insights':
         if (!this.metrics) reply({ type: 'insights', pending: true });
-        else void this.metrics.insightsReport().then((report) => reply({ type: 'insights', report, hotspots: this.metrics!.hotspots(30) }));
+        else {
+          const mm = this.metrics;
+          void mm
+            .ensureChurn()
+            .then(() => mm.insightsReport())
+            .then((report) => reply({ type: 'insights', report, hotspots: mm.hotspots(30) }));
+        }
         return;
       case 'disk':
         if (!this.metrics && this.root) this.metrics = new FileMetrics(this.root);

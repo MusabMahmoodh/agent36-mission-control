@@ -52,6 +52,9 @@ export class FileMetrics {
   private insights?: { at: number; report: InsightsReport };
   private disk?: { at: number; report: DiskReport };
   private diskRunning?: Promise<DiskReport>;
+  private churnRunning?: Promise<void>;
+  private churnAt = 0;
+  private linesAt = 0;
 
   constructor(private root: string) {}
 
@@ -60,8 +63,10 @@ export class FileMetrics {
   }
 
   /** Line counts for all tracked files (only files whose mtime/size changed are re-read). */
-  async countLines(files: string[]): Promise<boolean> {
+  async countLines(files: string[], force = false): Promise<boolean> {
     if (this.busy) return false;
+    if (!force && this.linesAt && Date.now() - this.linesAt < 10 * 60_000) return false;
+    this.linesAt = Date.now();
     this.busy = true;
     let changed = false;
     try {
@@ -91,7 +96,7 @@ export class FileMetrics {
           }
         }
       };
-      await Promise.all(Array.from({ length: 16 }, worker));
+      await Promise.all(Array.from({ length: 4 }, worker));
       if (changed) {
         this.version++;
         this.insights = undefined;
@@ -102,11 +107,22 @@ export class FileMetrics {
     return changed;
   }
 
+  /** Git history for Hotspots / Insights: computed when asked, one run at a time, cached 10 minutes. */
+  ensureChurn(): Promise<void> {
+    if (this.churnRunning) return this.churnRunning;
+    if (this.churnAt && Date.now() - this.churnAt < 10 * 60_000) return Promise.resolve();
+    this.churnRunning = this.loadChurn().finally(() => {
+      this.churnAt = Date.now();
+      this.churnRunning = undefined;
+    });
+    return this.churnRunning;
+  }
+
   /** Commits, churn, authors and agent share per file over the last 90 days. */
-  async loadChurn(): Promise<void> {
+  private async loadChurn(): Promise<void> {
     let out = '';
     try {
-      out = await git(this.root, 'log', '--since=90.days', '--max-count=4000', '--no-merges', '--numstat', '--format=%x1e%an%x1f%ae%x1f%at%x1f%B%x1d');
+      out = await git(this.root, 'log', '--since=90.days', '--max-count=1500', '--no-merges', '--numstat', '--format=%x1e%an%x1f%ae%x1f%at%x1f%(trailers:key=Co-authored-by,valueonly,separator=%x2c)%x1d');
     } catch {
       return;
     }
@@ -116,7 +132,7 @@ export class FileMetrics {
     for (const rec of out.split('\x1e').slice(1)) {
       const [head, stats = ''] = rec.split('\x1d');
       const [an = '', ae = '', at = '0', body = ''] = head.split('\x1f');
-      const byAgent = AGENT_RE.test(an) || AGENT_RE.test(ae) || /co-authored-by:[^\n]*(claude|anthropic|copilot|codex|openai|gemini|cursor|devin)/i.test(body);
+      const byAgent = AGENT_RE.test(an) || AGENT_RE.test(ae) || AGENT_RE.test(body); // body = Co-authored-by trailers
       total++;
       if (byAgent) agent++;
       const t = Number(at) * 1000;
