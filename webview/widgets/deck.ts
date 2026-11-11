@@ -46,11 +46,11 @@ export function deckShell(codeCard: string) {
 }
 
 // ─────────────────────────────────────────── rotation
-// The Git card cycles Pull requests (30 s, they matter most) → Changes (20 s) → Commits (20 s).
+// The Git card cycles Pull requests → Changes → Commits, 30 s each.
 // It holds still while hovered, and for a minute after the user clicks, scrolls or picks a view.
 const GIT_VIEWS = ['prs', 'changes', 'commits'] as const;
 type GitView = (typeof GIT_VIEWS)[number];
-const GIT_SECS: Record<GitView, number> = { prs: 30, changes: 20, commits: 20 };
+const GIT_SECS: Record<GitView, number> = { prs: 30, changes: 30, commits: 30 };
 let gitView: GitView = 'prs';
 let gitSince = Date.now();
 let gitTouched = 0;
@@ -199,7 +199,7 @@ function renderGit(s: MissionState) {
   const opt = (v: GitView, label: string) => `<option value="${v}" ${gitView === v ? 'selected' : ''}>${label}</option>`;
   setHtml(
     'h-d-git',
-    `<select class="dsel" id="git-view" title="Pull requests show for 30 s, changes and commits for 20 s. Hover or click to hold.">${opt('changes', `Changes${changes ? ` · ${changes}` : ''}`)}${opt('commits', 'Commits')}${opt('prs', `Pull requests${g.prs.length ? ` · ${g.prs.length}` : ''}`)}</select>${cmd('<i class="codicon codicon-refresh"></i>', 'git.fetch', [], 'xs icon', 'Fetch')}${cmd('<i class="codicon codicon-source-control"></i>', 'workbench.view.scm', [], 'xs icon', 'Open Source Control')}`,
+    `<select class="dsel" id="git-view" title="Pull requests, changes and commits take turns every 30 s. Hover or click to hold.">${opt('changes', `Changes${changes ? ` · ${changes}` : ''}`)}${opt('commits', 'Commits')}${opt('prs', `Pull requests${g.prs.length ? ` · ${g.prs.length}` : ''}`)}</select>${cmd('<i class="codicon codicon-refresh"></i>', 'git.fetch', [], 'xs icon', 'Fetch')}${cmd('<i class="codicon codicon-source-control"></i>', 'workbench.view.scm', [], 'xs icon', 'Open Source Control')}`,
   );
   if (!g.branch) {
     setHtml('b-d-git', `<div class="empty sm">Not a git repository.</div>`);
@@ -233,6 +233,19 @@ function prState(p: PullRequest): [string, string] {
   return ['Open', 'ok'];
 }
 
+const CI_ICON: Record<string, [string, string, string]> = {
+  ok: ['pass-filled', 'ok', 'CI passed'],
+  fail: ['error', 'bad', 'CI failing'],
+  running: ['sync codicon-modifier-spin', 'vio', 'CI running'],
+  pending: ['circle-large-outline', 'mute', 'CI pending'],
+  idle: ['circle-slash', 'mute', 'CI cancelled'],
+  unknown: ['circle-outline', 'mute', 'no CI'],
+};
+const ciIcon = (p: PullRequest) => {
+  const [ic, tone, label] = CI_ICON[p.ci] ?? CI_ICON.unknown;
+  return `<span class="ci-ic ${tone}" title="${esc(`${label}${p.ciSummary ? ` · ${p.ciSummary}` : ''}`)}"><i class="codicon codicon-${ic}"></i></span>`;
+};
+
 function prListHtml(s: MissionState) {
   const g = s.git;
   if (g.loading) return `<div class="empty sm"><div class="scan"></div></div>`;
@@ -248,7 +261,7 @@ function prListHtml(s: MissionState) {
         return `<div class="mrow pr-mini" data-url="${esc(p.url)}" title="${esc(`${p.title} — ${p.ciSummary} · ${p.reviews}`)}">
           <span class="mic ${p.isBot ? 'ai' : ''}">${p.isBot ? '<i class="codicon codicon-sparkle"></i>' : '<i class="codicon codicon-git-pull-request"></i>'}</span>
           <span class="mnum">#${esc(p.number)}</span><span class="mtxt">${esc(p.title)}</span>
-          <span class="spill ${tone}">${label}</span>${agoEl(p.updatedAt)}
+          ${ciIcon(p)}<span class="spill ${tone}">${label}</span>${agoEl(p.updatedAt)}
         </div>`;
       })
       .join('') + (g.repoUrl ? `<a class="viewall more-l" data-url="${esc(g.repoUrl + (g.provider === 'gitlab' ? '/-/merge_requests' : '/pulls'))}">All pull requests →</a>` : '')
@@ -659,7 +672,19 @@ export function openPop(kind: string, anchor: HTMLElement, s: MissionState) {
   const w = Math.min(kind === 'mcp' ? 520 : 420, window.innerWidth - 24);
   pop.style.width = `${w}px`;
   pop.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2))}px`;
-  pop.style.top = `${r.bottom + 8}px`;
+  // fit the viewport: below the anchor when there is room, otherwise above it, never clipped
+  const below = window.innerHeight - r.bottom - 8 - 12;
+  const above = r.top - 8 - 12;
+  const want = Math.min(680, window.innerHeight * 0.72);
+  if (below >= Math.min(want, 320) || below >= above) {
+    pop.style.top = `${r.bottom + 8}px`;
+    pop.style.bottom = 'auto';
+    pop.style.maxHeight = `${Math.max(160, Math.min(want, below))}px`;
+  } else {
+    pop.style.top = 'auto';
+    pop.style.bottom = `${window.innerHeight - r.top + 8}px`;
+    pop.style.maxHeight = `${Math.max(160, Math.min(want, above))}px`;
+  }
 }
 
 export function closePop() {
@@ -801,25 +826,26 @@ function upFor(secs: number) {
 }
 
 /**
- * WSL: "/" is a virtual disk that reports up to 1 TB free, but its file lives on a Windows drive and
- * can only grow into that drive's free space. Show the drive (the real limit), with the disk file as context.
+ * WSL: "/" is a virtual disk that reports up to 1 TB free, but its file (ext4.vhdx) lives on a Windows
+ * drive and can only grow into that drive's free space. The disk chip shows that drive: the real limit.
  */
-function hostDiskRow(y: NonNullable<MissionState['system']>) {
+type Sys = NonNullable<MissionState['system']>;
+const hostPct = (y: Sys) => (y.hostDisk ? Math.round((1 - y.hostDisk.free / y.hostDisk.total) * 100) : 0);
+const hostLow = (y: Sys) => !!y.hostDisk && (y.hostDisk.free < 10 * 1073741824 || hostPct(y) >= 95);
+const linuxUsed = (y: Sys) => (y.disk ? y.disk.total - y.disk.free : 0);
+const hostSlack = (y: Sys) => (y.hostDisk?.vhdxBytes ? y.hostDisk.vhdxBytes - linuxUsed(y) : 0);
+function hostTip(y: Sys) {
   const h = y.hostDisk!;
-  const pct = Math.round((1 - h.free / h.total) * 100);
-  const low = h.free < 10 * 1073741824 || pct >= 95;
-  const used = y.disk ? y.disk.total - y.disk.free : 0;
-  const slack = h.vhdxBytes ? h.vhdxBytes - used : 0;
-  const tip = `WSL keeps Linux in a virtual disk file${h.vhdxPath ? ` (${h.vhdxPath})` : ''} on Windows ${h.drive}:. Linux reports that disk's virtual maximum as free space; the real limit is ${h.drive}:.`;
-  return `<div class="sysm ${low ? 'bad' : pct >= 90 ? 'warn' : ''}" title="${esc(tip)}">
-    <div class="sysm-h"><span>Disk · Windows ${h.drive}:</span><b>${gb(h.free)} free</b></div>
-    <div class="sysm-b"><span class="ubar"><i style="width:${pct}%"></i></span><span class="sysm-s dim">of ${gb(h.total)}</span></div>
-    <div class="sys-sub">${low ? `<b class="bad"><i class="codicon codicon-warning"></i> Almost full: WSL can't grow its disk.</b> ` : ''}Linux uses ${gb(used)}${
-      h.vhdxBytes ? `; its disk file is ${gb(h.vhdxBytes)}${slack > 20 * 1073741824 ? ` (${gb(slack)} reclaimable by compacting it)` : ''}` : ''
-    }.</div>
-  </div>`;
+  return [
+    `Windows ${h.drive}: ${gb(h.free)} free of ${gb(h.total)}`,
+    `WSL keeps Linux in a virtual disk file${h.vhdxPath ? ` (${h.vhdxPath})` : ''} on ${h.drive}:. Linux reports that disk's 1 TB maximum as free space; the real limit is ${h.drive}:.`,
+    `Linux uses ${gb(linuxUsed(y))}${h.vhdxBytes ? `; the disk file is ${gb(h.vhdxBytes)}` : ''}${hostSlack(y) > 20 * 1073741824 ? ` (${gb(hostSlack(y))} reclaimable by compacting)` : ''}.`,
+  ].join('\n');
 }
 
+const mb = (m: number) => (m >= 1024 ? `${(m / 1024).toFixed(1)} GB` : `${m} MB`);
+
+/** System: one compact strip (CPU · memory · disk) with the details in tooltips; agent processes fold out. */
 function renderSystem(s: MissionState) {
   const y = s.system;
   setHtml('h-d-sys', y ? `<span class="count" title="${esc(y.host)}">${esc(y.platform)} · ${y.cores} cores</span>` : '');
@@ -828,23 +854,42 @@ function renderSystem(s: MissionState) {
     return;
   }
   const tone = (p: number) => (p >= 90 ? 'bad' : p >= 75 ? 'warn' : '');
-  const meter = (label: string, pct: number, value: string, hist: number[], key: string) =>
-    `<div class="sysm ${tone(pct)}"><div class="sysm-h"><span>${label}</span><b>${value}</b></div><div class="sysm-b"><span class="ubar"><i style="width:${pct}%"></i></span><span class="sysm-s">${sparkSvg(key, hist.length > 1 ? hist : [0, ...hist], 90, 18, pct >= 90 ? 'var(--red)' : pct >= 75 ? 'var(--amber)' : 'var(--cyan)')}</span></div></div>`;
+  const chip = (icon: string, value: string, pct: number, tip: string) =>
+    `<span class="sysc ${tone(pct)}" title="${esc(tip)}"><i class="codicon codicon-${icon}"></i><b>${value}</b><span class="ubar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></span></span>`;
   const diskPct = y.disk ? Math.round((1 - y.disk.free / y.disk.total) * 100) : 0;
   const agentMem = y.procs.reduce((a, p) => a + p.memMB, 0);
+  const open = !!ui.open['sysprocs'];
+  const cpuTip = `CPU ${y.cpu}% of ${y.cores} cores${y.load ? `\nload ${y.load.join(' · ')} (1 / 5 / 15 min)` : ''}`;
   setHtml(
     'b-d-sys',
-    `${meter('CPU', y.cpu, `${y.cpu}%`, y.cpuHist, 'cpu')}
-    ${meter('Memory', y.memPct, `${gb(y.memUsed)} / ${gb(y.memTotal)}`, y.memHist, 'mem')}
-    ${y.hostDisk ? hostDiskRow(y) : y.disk ? `<div class="sysm ${tone(diskPct)}"><div class="sysm-h"><span>Disk</span><b>${gb(y.disk.free)} free</b></div><div class="sysm-b"><span class="ubar"><i style="width:${diskPct}%"></i></span><span class="sysm-s dim">of ${gb(y.disk.total)}</span></div></div>` : ''}
-    <div class="sys-meta">${y.load ? `<span title="load average 1 / 5 / 15 min">load ${y.load.join(' · ')}</span>` : ''}<span>up ${upFor(y.uptime)}</span><span title="this extension's memory">ext ${y.extMB} MB</span></div>
+    `<div class="sys-strip">
+      ${chip('pulse', `${y.cpu}%`, y.cpu, cpuTip)}
+      ${chip('server', `${(y.memUsed / 1073741824).toFixed(y.memUsed >= 10 * 1073741824 ? 0 : 1)} / ${gb(y.memTotal)}`, y.memPct, `Memory ${y.memPct}% used · ${gb(y.memUsed)} of ${gb(y.memTotal)}`)}
+      ${
+        y.hostDisk
+          ? chip('database', `${y.hostDisk.drive}: ${gb(y.hostDisk.free)} free`, hostPct(y), hostTip(y))
+          : y.disk
+            ? chip('database', `${gb(y.disk.free)} free`, diskPct, `Disk ${diskPct}% used · ${gb(y.disk.free)} free of ${gb(y.disk.total)}`)
+            : ''
+      }
+    </div>
+    ${hostLow(y) ? `<div class="sys-warn"><i class="codicon codicon-warning"></i> Windows ${y.hostDisk!.drive}: is almost full (${gb(y.hostDisk!.free)} free). WSL can't grow its disk${hostSlack(y) > 20 * 1073741824 ? `; compacting it would reclaim about ${gb(hostSlack(y))}` : ''}.</div>` : ''}
+    <div class="sys-foot">
+      <span title="machine uptime"><i class="codicon codicon-history"></i> ${upFor(y.uptime)}</span>
+      <span title="memory used by this extension"><i class="codicon codicon-extensions"></i> ${y.extMB} MB</span>
+      ${
+        y.procs.length
+          ? `<a class="lnk" data-toggle="sysprocs" data-open="${open ? 1 : 0}" title="${open ? 'Hide' : 'Show'} the coding-agent processes"><i class="codicon codicon-robot"></i> ${y.procs.length} · ${mb(agentMem)} <i class="codicon codicon-chevron-${open ? 'up' : 'down'}"></i></a>`
+          : `<span class="dim" title="${y.platform.startsWith('Windows') ? 'Process list is available on Linux, macOS and WSL.' : 'No agent processes running.'}"><i class="codicon codicon-robot"></i> 0</span>`
+      }
+    </div>
     ${
-      y.procs.length
-        ? `<div class="sys-ph"><span>Agent processes</span><span class="dim">${y.procs.length} · ${agentMem >= 1024 ? `${(agentMem / 1024).toFixed(1)} GB` : `${agentMem} MB`}</span></div>${y.procs
+      open && y.procs.length
+        ? y.procs
             .slice(0, 6)
-            .map((p) => `<div class="mrow sysp" title="pid ${p.pid} · up ${upFor(p.upSecs)}"><i class="codicon codicon-robot"></i><span class="mtxt">${esc(p.name)}${p.session ? ` <small class="inl">${esc(p.session)}</small>` : ''}</span><span class="dim">${p.cpu.toFixed(0)}%</span><span>${p.memMB >= 1024 ? `${(p.memMB / 1024).toFixed(1)} GB` : `${p.memMB} MB`}</span></div>`)
-            .join('')}`
-        : `<div class="dim sys-none">${y.platform.startsWith('Windows') ? 'Process list is available on Linux, macOS and WSL.' : 'No agent processes running.'}</div>`
+            .map((p) => `<div class="mrow sysp" title="pid ${p.pid} · up ${upFor(p.upSecs)}"><i class="codicon codicon-robot"></i><span class="mtxt">${esc(p.name)}${p.session ? ` <small class="inl">${esc(p.session)}</small>` : ''}</span><span class="dim">${p.cpu.toFixed(0)}%</span><span>${mb(p.memMB)}</span></div>`)
+            .join('')
+        : ''
     }`,
   );
 }

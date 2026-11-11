@@ -25,6 +25,8 @@ export interface UiState {
   pvUrl?: string;
   pvAuto?: boolean;
   pvDev?: string;
+  /** user-resized widget heights by element id (full dashboard) */
+  h?: Record<string, string>;
 }
 
 const saved = vscode.getState() || {};

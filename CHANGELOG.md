@@ -9,6 +9,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - **Compositor-only animations.** Robots are a static SVG with small HTML parts (eyes, arms, antenna, core, orbit) animated by transform and opacity; pings, sweeps and the terminal typing effect use transforms instead of box-shadow, background-position or width. No `backdrop-filter` on cards, no `background-attachment: fixed`, no `drop-shadow` filters on moving parts.
 - **Hidden panels do nothing.** When the Mission Control tab is in the background the extension stops sending state and the webview pauses its timers; both catch up the moment it is shown again.
 - **Long lists render lazily** (`content-visibility`): the Files tree, notifications, hotspots and session lists only lay out the rows on screen.
+- **System card** is one compact strip: CPU, memory and disk with the details in tooltips; uptime, extension memory and the agent processes (fold out) underneath.
+- **Resizable widgets**: drag the corner of any card body or the agents stage; heights are remembered. Reset in Customize layout.
+- **Activity bar**: clicking Mission Control opens the dashboard itself; the sidebar has a Mission Control button.
+- **Git card**: pull requests, changes and commits each stay for 30 s; every pull request row shows its CI state (passed, failing, running, pending).
+- **Agents card is responsive**: robots, toasts and tiles scale with the column width (narrow Agent Mode columns show smaller robots and two tile columns; very narrow ones show the main agent only).
+- Popovers (sessions, usage, MCP) open upwards when there is no room below, instead of being cut off.
 - **Polish**: first frame fades in from the boot screen, visible keyboard focus rings, hover transitions, tabular numbers for changing figures, thin quiet scrollbars in the Agent36 looks, minified stylesheet in the packaged extension, and removal of styles for views that no longer exist.
 
 ## 0.5.0 — 2026-11-11

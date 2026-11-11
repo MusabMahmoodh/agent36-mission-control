@@ -138,7 +138,7 @@ function renderHeader(s: MissionState) {
       MODE === 'full' ? cmd(s.agentMode ? '<i class="codicon codicon-layout"></i> Agent Mode: On' : '<i class="codicon codicon-layout"></i> Agent Mode', 'agent36.toggleAgentMode', [], s.agentMode ? 'on' : '', 'Dashboard · agent · terminal layout (Ctrl+Alt+A)') : '',
       MODE === 'full' ? `<button class="btn ${ui.pv ? 'on' : ''}" data-pv="1" title="Preview your app while agents work (the browser takes the screen)"><i class="codicon codicon-browser"></i> Preview</button>` : '',
       MODE === 'full' ? `<button class="btn icon ${isEditing() ? 'on' : ''}" data-layout-edit="${isEditing() ? '0' : '1'}" title="Customize layout: hide, show and move widgets"><i class="codicon codicon-layout-panel"></i></button>` : '',
-      MODE === 'compact' ? cmd('<i class="codicon codicon-screen-full"></i>', 'agent36.openDashboard', [], 'icon', 'Open full dashboard') : '',
+      MODE === 'compact' ? cmd('<i class="codicon codicon-dashboard"></i> Mission Control', 'agent36.openDashboard', [], 'primary', 'Open the full dashboard (Ctrl+Alt+M)') : '',
       MODE === 'full'
         ? `<button class="btn icon bell" data-notif-pop="1" title="Notifications">${unread ? '<i class="codicon codicon-bell-dot"></i>' : '<i class="codicon codicon-bell"></i>'}${unread ? `<b class="bubble">${unread}</b>` : ''}</button>`
         : cmd(`${unread ? '<i class="codicon codicon-bell-dot"></i>' : '<i class="codicon codicon-bell"></i>'}${unread ? `<b class="bubble">${unread}</b>` : ''}`, 'agent36.openNotifications', [], 'icon bell', 'Notifications (Ctrl+Alt+I)'),
@@ -215,6 +215,7 @@ function render(force = true) {
     renderCode(S);
     syncLayout(S.deckLayout);
     renderPreview(S);
+    applyHeights();
     if (!document.getElementById('npop')?.classList.contains('hidden')) renderNotifPop(S);
   } else {
     ensureWidgets(S.layout);
@@ -228,6 +229,32 @@ function render(force = true) {
   );
   firstPaint();
 }
+
+// ───────── resizable widgets: the browser writes an inline height when a card body's corner is dragged
+function applyHeights() {
+  for (const [id, h] of Object.entries(ui.h ?? {})) {
+    const el = document.getElementById(id);
+    if (el && el.style.height !== h) el.style.height = h;
+  }
+}
+function saveHeights() {
+  let changed = false;
+  for (const el of document.querySelectorAll<HTMLElement>('.deck3 [style*="height"][id]')) {
+    const h = el.style.height;
+    if (!h || h === 'auto') continue;
+    if ((ui.h ??= {})[el.id] !== h) {
+      ui.h[el.id] = h;
+      changed = true;
+    }
+  }
+  if (changed) saveUi();
+}
+function resetHeights() {
+  for (const id of Object.keys(ui.h ?? {})) document.getElementById(id)?.style.removeProperty('height');
+  ui.h = {};
+  saveUi();
+}
+document.addEventListener('pointerup', () => setTimeout(saveHeights, 0), { passive: true });
 
 /** The boot screen fades into the first real frame. */
 function firstPaint() {
@@ -305,7 +332,10 @@ document.addEventListener('click', (e) => {
     toggleEdit(d.layoutEdit === "1");
     render();
   }
-  else if (d.layoutReset) resetLayout();
+  else if (d.layoutReset) {
+    resetHeights();
+    resetLayout();
+  }
   else if (d.pv) {
     setPreview(!isPreview());
     render();

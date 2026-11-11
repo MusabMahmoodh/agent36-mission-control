@@ -129,10 +129,14 @@ export class SideViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     private onMessage: MessageHandler,
     private onState: vscode.Event<MissionState>,
     private withBadge: boolean,
+    /** Called when the user brings the view on screen (not when VS Code restores it at startup). */
+    private onShow?: () => void,
   ) {}
+  private readonly created = Date.now();
 
   resolveWebviewView(view: vscode.WebviewView) {
     this.view = view;
+    if (this.onShow && Date.now() - this.created > 5000) this.onShow();
     view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.extUri, 'dist')] };
     view.webview.html = getHtml(view.webview, this.extUri, this.mode, this.getState().theme);
     const sync = new StateSync(view.webview);
@@ -148,7 +152,11 @@ export class SideViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         badge(s);
         if (view.visible) sync.post(s);
       }),
-      view.onDidChangeVisibility(() => view.visible && sync.post(this.getState())),
+      view.onDidChangeVisibility(() => {
+        if (!view.visible) return;
+        sync.post(this.getState());
+        this.onShow?.();
+      }),
       view.onDidDispose(() => (this.view = undefined)),
     );
   }

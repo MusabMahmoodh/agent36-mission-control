@@ -17,7 +17,12 @@
 .deck3 .card-head { padding: 10px 12px; }
 .deck3 .card-head h2 { text-transform: none; letter-spacing: 0.02em; font-size: 13px; color: var(--strong); }
 .deck3 .card-head h2 small { color: var(--dim); font-weight: 500; font-size: 11px; margin-left: 4px; }
-.deck3 .card-body { padding: 8px 10px 10px; }
+.deck3 .card-body { padding: 8px 10px 10px; resize: vertical; }
+.deck3 .card-body[style*="height"] { max-height: none !important; }
+.code-main > .card-body { flex: 1 1 auto; }
+.w-code.full .card-body { height: auto !important; flex: 1 1 0%; }
+.stage { resize: vertical; overflow: hidden; }
+::-webkit-resizer { background: linear-gradient(135deg, transparent 50%, rgba(var(--a3), 0.35) 50%, rgba(var(--a3), 0.35) 60%, transparent 60%, transparent 75%, rgba(var(--a3), 0.35) 75%, rgba(var(--a3), 0.35) 85%, transparent 85%); border-radius: 0 0 6px 0; }
 .colL .card-body { max-height: 340px; }
 .colR .w-code { max-height: 860px; }
 .viewall { color: var(--blue); font-size: 11.5px; white-space: nowrap; }
@@ -360,6 +365,8 @@ body[data-theme='daylight'] .bot .core { background: color-mix(in srgb, var(--bo
 .gsync .codicon { font-size: 12px; }
 .gchanges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 4px 8px; font-size: 12px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .gcommit .codicon { font-size: 14px; color: var(--dim); flex: none; }
+.ci-ic { flex: none; display: inline-flex; font-size: 14px; }
+.ci-ic.ok { color: var(--green); } .ci-ic.bad { color: var(--red); } .ci-ic.vio { color: var(--cyan); } .ci-ic.mute { color: var(--faint); }
 
 /* ───────── notifications dropdown */
 .npop { position: fixed; top: 54px; right: 22px; width: min(400px, calc(100vw - 32px)); max-height: min(70vh, 640px); display: flex; flex-direction: column; z-index: 60; border-radius: 8px; border: 1px solid var(--line-strong); background: rgb(var(--surface)); box-shadow: 0 12px 36px rgba(var(--shadow-rgb), 0.45); animation: popin 0.15s ease-out; }
@@ -433,16 +440,20 @@ body.code-full { overflow: hidden; }
 .toast.bgw .codicon { color: var(--amber); }
 .toast.bgw span { font-family: var(--sans); color: var(--text); }
 
-/* ───────── system card */
-.sysm { padding: 4px 2px 6px; display: grid; gap: 3px; }
-.sysm-h { display: flex; justify-content: space-between; font-size: 12px; }
-.sysm-h b { font-weight: 600; font-size: 11.5px; }
-.sysm-b { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 10px; align-items: center; }
-.sysm-b .ubar { height: 5px; }
-.sysm-s { font-size: 10.5px; text-align: right; }
-.sysm.warn .ubar i { background: var(--amber); } .sysm.bad .ubar i { background: var(--red); }
-.sys-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--dim); padding: 4px 2px 8px; border-bottom: 1px solid var(--line); }
-.sys-ph { display: flex; justify-content: space-between; font-size: 11px; color: var(--text2); padding: 8px 2px 2px; }
+/* ───────── system card: one strip, details on hover */
+.sys-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 4px 2px 2px; }
+.sysc { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 6px; align-items: center; font-size: 11.5px; cursor: default; min-width: 0; }
+.sysc .codicon { grid-row: span 2; font-size: 15px; color: var(--dim); }
+.sysc b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sysc .ubar { height: 3px; }
+.sysc.warn b, .sysc.warn .codicon { color: var(--amber); } .sysc.bad b, .sysc.bad .codicon { color: var(--red); }
+.sysc.warn .ubar i { background: var(--amber); } .sysc.bad .ubar i { background: var(--red); }
+.sys-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 11px; color: var(--dim); padding: 8px 2px 2px; }
+.sys-foot > * { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.sys-foot .codicon { font-size: 13px; }
+.sys-foot .lnk { margin-left: auto; color: var(--text2); }
+.sys-foot .lnk:hover { color: var(--cyan); }
+.sysp { margin-top: 4px; }
 .sysp .codicon { font-size: 13px; color: var(--dim); flex: none; }
 .sys-none { font-size: 11.5px; padding: 8px 2px 0; }
 
@@ -599,3 +610,33 @@ body[data-theme='vscode'] .sess-q { background: var(--vscode-input-background); 
 .sys-sub { font-size: 11px; color: var(--dim); line-height: 1.4; }
 .sys-sub .bad { color: var(--red); }
 .sys-sub .codicon { font-size: 12px; vertical-align: -2px; }
+
+/* ───────── responsive Agents card: robots, toasts and tiles follow the column's width, not the window's */
+.hero { container: hero / inline-size; }
+.hero-top { flex-wrap: wrap; row-gap: 6px; }
+.live-chip, .rt-chip { white-space: nowrap; }
+@container hero (max-width: 720px) {
+  .rbt { width: 150px; } .rbt.mid { width: 172px; }
+  body[data-theme] .hero .bot { width: 88px; } body[data-theme] .hero .rbt.mid .bot { width: 110px; }
+  .stage { min-height: 210px; gap: 6px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rbt.working::after { bottom: 46px; } .rbt.mid.working::after { bottom: 52px; }
+}
+@container hero (max-width: 500px) {
+  .rbt { width: 108px; } .rbt.mid { width: 132px; }
+  body[data-theme] .hero .bot { width: 66px; } body[data-theme] .hero .rbt.mid .bot { width: 86px; }
+  .stage { min-height: 180px; gap: 2px; }
+  .toasts { min-height: 46px; }
+  .toast { font-size: 10.5px; padding: 3px 6px; gap: 4px; } .toast span { font-size: 10px; }
+  .toast.prev { display: none; }
+  .bot-label b { font-size: 11.5px; } .bot-label span { font-size: 10px; }
+  .rbt.working::after { bottom: 36px; height: 10px; } .rbt.mid.working::after { bottom: 42px; }
+  .tile { padding: 8px 6px; } .tile-v { font-size: 20px; } .tile-l { font-size: 11px; }
+  .rt-chip .eq { display: none; }
+}
+@container hero (max-width: 360px) {
+  .slot:nth-child(1), .slot:nth-child(3) { display: none; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+}
+.sys-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; padding: 6px 8px; border-radius: 4px; font-size: 11.5px; color: var(--red); background: rgba(var(--red-rgb), 0.08); border: 1px solid rgba(var(--red-rgb), 0.3); }
+.sys-warn .codicon { font-size: 13px; margin-top: 1px; }

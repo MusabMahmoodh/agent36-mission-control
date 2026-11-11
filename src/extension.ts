@@ -152,7 +152,8 @@ class Controller implements vscode.Disposable {
 
     const onMsg = (m: WebviewMessage, reply: (x: unknown) => void) => this.onMessage(m, reply);
     this.notifView = new SideViewProvider(this.ctx.extensionUri, 'notifications', () => this.state, onMsg, this.emitter.event, true);
-    const sidebar = new SideViewProvider(this.ctx.extensionUri, 'compact', () => this.state, onMsg, this.emitter.event, false);
+    // clicking Mission Control in the activity bar opens the dashboard itself; the sidebar stays as a compact companion
+    const sidebar = new SideViewProvider(this.ctx.extensionUri, 'compact', () => this.state, onMsg, this.emitter.event, false, () => this.openDashboard(true));
     this.disposables.push(
       this.notifView,
       sidebar,
