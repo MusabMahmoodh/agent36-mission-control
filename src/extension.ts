@@ -666,13 +666,42 @@ class Controller implements vscode.Disposable {
     const tp = TOKEN_PROVIDERS[pick.id];
     if (tp) {
       let token = await this.ctx.secrets.get(SECRET(tp.id));
-      if (!token || (await vscode.window.showQuickPick(['Use saved token', 'Enter a new token'], { title: `${tp.name} token` })) === 'Enter a new token') {
-        const open = await vscode.window.showInformationMessage(`Create a ${tp.name} API token, then paste it in the next prompt.`, 'Open token page', 'I have one');
-        if (open === 'Open token page') void vscode.env.openExternal(vscode.Uri.parse(tp.tokenUrl));
+      const cli = tp.cliToken?.();
+      // fastest: a token we saved before, or the one the platform's CLI already has (no web page needed)
+      const choices = [
+        ...(token ? [{ label: '$(check) Use the saved token', id: 'saved' }] : []),
+        ...(cli ? [{ label: `$(terminal) Use your ${tp.name} CLI login`, description: 'already signed in on this machine', id: 'cli' }] : []),
+        { label: '$(key) Create / paste a token', description: `opens ${tp.name}'s token page`, id: 'new' },
+      ];
+      const how = choices.length === 1 ? choices[0] : await vscode.window.showQuickPick(choices, { title: `Connect ${tp.name}` });
+      if (!how) return;
+      if (how.id === 'cli') token = cli;
+      else if (how.id === 'new') {
+        const open = await vscode.window.showInformationMessage(
+          `Mission Control needs a ${tp.name} personal access token to read your deploys.`,
+          { modal: true, detail: tp.tokenSteps },
+          'Open token page',
+          'I already have one',
+        );
         if (!open) return;
-        token = await vscode.window.showInputBox({ prompt: `${tp.name} API token`, password: true, ignoreFocusOut: true });
+        if (open === 'Open token page') void vscode.env.openExternal(vscode.Uri.parse(tp.tokenUrl));
+        token = await vscode.window.showInputBox({
+          title: `Connect ${tp.name}`,
+          prompt: `Paste your ${tp.name} personal access token. It is stored in VS Code's secure storage, never in a file.`,
+          placeHolder: tp.tokenPrefix ? `${tp.tokenPrefix}…` : 'token',
+          password: true,
+          ignoreFocusOut: true,
+          validateInput: (v) => {
+            const t = v.trim();
+            if (!t) return 'Paste the token';
+            if (tp.tokenPrefix && !t.startsWith(tp.tokenPrefix)) return { message: `${tp.name} tokens start with ${tp.tokenPrefix}. Check you copied the token itself.`, severity: vscode.InputBoxValidationSeverity.Warning };
+            return undefined;
+          },
+        });
+        token = token?.trim();
         if (!token) return;
       }
+      if (!token) return;
       try {
         let scope: string | undefined;
         if (tp.listScopes) {

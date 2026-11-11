@@ -1,3 +1,6 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { http, mapLimit, toHealth } from '../util';
 import type { Deployment } from '../shared/types';
 
@@ -12,6 +15,12 @@ export interface TokenDeployProvider {
   name: string;
   tokenUrl: string;
   consoleUrl: string;
+  /** Exactly what to click on the token page (shown before the token prompt). */
+  tokenSteps: string;
+  /** Tokens look like this (validation hint), e.g. "nfp_". */
+  tokenPrefix?: string;
+  /** A token the platform's own CLI already saved (`netlify login`, `vercel login`), so no web page is needed. */
+  cliToken?(): string | undefined;
   /** optional scope selection (e.g. Vercel teams) */
   listScopes?(token: string): Promise<Choice[]>;
   listProjects(token: string, scope?: string): Promise<Choice[]>;
@@ -20,12 +29,25 @@ export interface TokenDeployProvider {
 
 const PROD = /^(prod|production|main|master|live)$/i;
 
+function readJson(files: string[]): any {
+  for (const f of files) {
+    try {
+      if (f && fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'));
+    } catch {
+      /* unreadable */
+    }
+  }
+  return undefined;
+}
+
 // ───────────────────────── Vercel
 const vercel: TokenDeployProvider = {
   id: 'vercel',
   name: 'Vercel',
   tokenUrl: 'https://vercel.com/account/tokens',
   consoleUrl: 'https://vercel.com/dashboard',
+  tokenSteps: '1. On the Tokens page, click "Create Token".\n2. Name it "Mission Control", pick the account or team, choose an expiration.\n3. Click Create, copy the token and paste it in the next box.',
+  cliToken: () => readJson([path.join(process.env.APPDATA ?? '', 'com.vercel.cli', 'Data', 'auth.json'), path.join(os.homedir(), '.local', 'share', 'com.vercel.cli', 'auth.json'), path.join(os.homedir(), 'Library', 'Application Support', 'com.vercel.cli', 'auth.json')])?.token,
   async listScopes(token) {
     const j: any = await http('https://api.vercel.com/v2/teams?limit=50', { Authorization: `Bearer ${token}` });
     return [{ id: '', label: 'Personal account' }, ...(j.teams || []).map((t: any) => ({ id: t.id, label: t.name || t.slug, detail: t.slug }))];
@@ -79,6 +101,13 @@ const netlify: TokenDeployProvider = {
   id: 'netlify',
   name: 'Netlify',
   tokenUrl: 'https://app.netlify.com/user/applications#personal-access-tokens',
+  tokenSteps: '1. On the page that opens, find "Personal access tokens" (not "OAuth applications") and click "New access token".\n2. Description: "Mission Control". Expiration: your choice.\n3. Click "Generate token", copy it (it starts with nfp_) and paste it in the next box.',
+  tokenPrefix: 'nfp_',
+  cliToken() {
+    const j = readJson([path.join(process.env.APPDATA ?? '', 'netlify', 'Config', 'config.json'), path.join(os.homedir(), '.config', 'netlify', 'config.json'), path.join(os.homedir(), 'Library', 'Preferences', 'netlify', 'config.json'), path.join(os.homedir(), '.netlify', 'config.json')]);
+    const u = j?.users?.[j?.userId];
+    return u?.auth?.token || undefined;
+  },
   consoleUrl: 'https://app.netlify.com',
   async listProjects(token) {
     const sites: any[] = await http('https://api.netlify.com/api/v1/sites?per_page=100', { Authorization: `Bearer ${token}` });
@@ -103,6 +132,8 @@ const render: TokenDeployProvider = {
   id: 'render',
   name: 'Render',
   tokenUrl: 'https://dashboard.render.com/u/settings#api-keys',
+  tokenSteps: '1. On Account Settings, find "API Keys" and click "Create API Key".\n2. Name it "Mission Control".\n3. Copy the key (it starts with rnd_) and paste it in the next box.',
+  tokenPrefix: 'rnd_',
   consoleUrl: 'https://dashboard.render.com',
   async listProjects(token) {
     const j: any[] = await http('https://api.render.com/v1/services?limit=100', { Authorization: `Bearer ${token}`, Accept: 'application/json' });
