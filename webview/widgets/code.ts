@@ -1,5 +1,5 @@
 import type { ArchEdge, FileActivity, MissionState } from '../../src/shared/types';
-import { MODE, ago, cmd, esc, fileLink, invalidate, setHtml, ui } from '../core';
+import { MODE, agoEl, cmd, esc, fileLink, idOf, invalidate, setHtml, ui, uiVersion } from '../core';
 import { renderFiles } from './files';
 import { renderDisk, renderHotspots, renderInsights } from './insights';
 
@@ -111,7 +111,7 @@ function renderList(s: MissionState, root: TN): string {
       ${f.byAgent ? `<span class="tag bot" title="${esc(f.byAgent)}">AGENT</span>` : ''}
       <span class="tfill"></span>
       <span class="tdelta">${f.added || f.removed ? `<span class="add">+${f.added}</span> <span class="del">−${f.removed}</span>` : ''}</span>
-      <span class="time">${ago(f.lastTouched)}</span>
+      ${agoEl(f.lastTouched)}
     </div>`;
   };
   const keep = (k: TN) => m(k) && (mode === 'all' || q ? k.files > 0 || k.ch.n > 0 : k.ch.n > 0);
@@ -168,14 +168,14 @@ export function invalidateCode() {
 }
 
 export function renderCode(s: MissionState) {
-  // the tree can be thousands of rows: rebuild only when its inputs change (or every 20 s for relative times)
-  const sig = [s.files, s.arch.builtAt, s.arch.linesAt, s.arch.building, s.arch.fileCount, ui.view, ui.q, ui.fopen, ui.open, ui.tfilter, Math.floor(Date.now() / 20000)];
-  const json = JSON.stringify(sig);
-  if (json === lastSig && document.getElementById('b-code')?.childElementCount) {
+  // the tree can be thousands of rows: rebuild only when its inputs change. Relative times update in
+  // place (data-ago); the minute bucket only refreshes the "fresh" / "recent" highlights.
+  const sig = `${idOf(s.files)}|${s.arch.builtAt}|${s.arch.linesAt}|${s.arch.building}|${s.arch.fileCount}|${ui.view}|${ui.q}|${ui.tfilter}|${uiVersion}|${Math.floor(Date.now() / 60000)}`;
+  if (sig === lastSig && document.getElementById('b-code')?.childElementCount) {
     s0 = s;
     return;
   }
-  lastSig = json;
+  lastSig = sig;
   s0 = s;
   const compact = MODE === 'compact';
   const root = buildTree(s);

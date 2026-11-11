@@ -1,5 +1,5 @@
 import type { AgentEvent, AgentSession, Deployment, InboxItem, MissionState, PullRequest, UsageState } from '../../src/shared/types';
-import { ago, cmd, esc, fileLink, setHtml, shortPath, ui } from '../core';
+import { agoEl, cmd, esc, fileLink, invalidate, setHtml, shortPath, ui } from '../core';
 import { renderSetup } from './inbox';
 
 /**
@@ -185,7 +185,7 @@ function commitsHtml(s: MissionState) {
   if (!c.length) return '<div class="empty sm">No commits yet.</div>';
   return c
     .slice(0, 6)
-    .map((x) => `<div class="mrow gcommit" title="${esc(`${x.hash} · ${x.author}\n${x.subject}`)}"><i class="codicon codicon-git-commit"></i><span class="mtxt">${esc(x.subject)}</span><span class="mnum">${esc(x.hash)}</span><span class="time">${ago(x.ts)}</span></div>`)
+    .map((x) => `<div class="mrow gcommit" title="${esc(`${x.hash} · ${x.author}\n${x.subject}`)}"><i class="codicon codicon-git-commit"></i><span class="mtxt">${esc(x.subject)}</span><span class="mnum">${esc(x.hash)}</span>${agoEl(x.ts)}</div>`)
     .join('');
 }
 
@@ -247,7 +247,7 @@ function prListHtml(s: MissionState) {
         return `<div class="mrow pr-mini" data-url="${esc(p.url)}" title="${esc(`${p.title} — ${p.ciSummary} · ${p.reviews}`)}">
           <span class="mic ${p.isBot ? 'ai' : ''}">${p.isBot ? '<i class="codicon codicon-sparkle"></i>' : '<i class="codicon codicon-git-pull-request"></i>'}</span>
           <span class="mnum">#${esc(p.number)}</span><span class="mtxt">${esc(p.title)}</span>
-          <span class="spill ${tone}">${label}</span><span class="time">${ago(p.updatedAt)}</span>
+          <span class="spill ${tone}">${label}</span>${agoEl(p.updatedAt)}
         </div>`;
       })
       .join('') + (g.repoUrl ? `<a class="viewall more-l" data-url="${esc(g.repoUrl + (g.provider === 'gitlab' ? '/-/merge_requests' : '/pulls'))}">All pull requests →</a>` : '')
@@ -279,7 +279,7 @@ function renderDeploysMini(s: MissionState) {
           ([label, d]) => `<div class="mrow dep-mini ${d.status}" ${d.url ? `data-url="${esc(d.url)}"` : ''} title="${esc(d.message || '')}">
           <span class="dep-ic ${d.status}">◆</span>
           <span class="mtxt"><b>${esc(label.split('·').pop()!.trim())}</b> · ${esc(d.isProduction ? 'Production' : d.env)}<small>${esc(d.message || d.commit || '')}</small></span>
-          <span class="dep-st ${d.status}">${d.status === 'ok' ? 'Live' : esc(d.statusText || d.status)} · ${ago(d.createdAt)}</span>
+          <span class="dep-st ${d.status}">${d.status === 'ok' ? 'Live' : esc(d.statusText || d.status)} · ${agoEl(d.createdAt, 'ago')}</span>
         </div>`,
         )
         .join(''),
@@ -311,7 +311,7 @@ function renderNotifsMini(s: MissionState) {
           return `<div class="mrow nmini ${i.severity} ${i.read ? 'read' : ''}" ${pi >= 0 ? `data-act="${esc(i.id)}" data-idx="${pi}"` : `data-inbox-op="read" data-id="${esc(i.id)}"`} title="${esc(i.detail || i.title)}">
             <span class="sev-ic ${i.severity}">${SEV_IC[i.severity]}</span>
             <span class="mtxt">${esc(i.title)}</span>
-            <span class="time">${ago(i.ts)}</span>
+            ${agoEl(i.ts)}
             <span class="ndismiss" data-inbox-op="dismiss" data-id="${esc(i.id)}" title="Dismiss">×</span>
           </div>`;
         })
@@ -339,27 +339,30 @@ function renderTodo(s: MissionState) {
 }
 
 // ─────────────────────────────────────────── center: the agents stage
+/**
+ * A robot. The SVG is static; every part that moves (eyes, arms, antenna tip, core, orbit ring) is a
+ * small HTML element animated with transform / opacity only, so the compositor runs the whole thing
+ * and the main thread does no per-frame work. Geometry is in % of a 120 × 150 box.
+ */
 export function robotSvg(state: string) {
-  return `<svg class="bot-svg" viewBox="0 0 120 150" aria-hidden="true">
-    <ellipse class="bot-shadow" cx="60" cy="140" rx="30" ry="5"/>
-    <g class="orbit back"><ellipse cx="60" cy="112" rx="50" ry="11"/></g>
-    <g class="bot-float">
-      <line class="ant" x1="60" y1="20" x2="60" y2="9"/><circle class="ant-tip" cx="60" cy="7" r="4"/>
-      <rect class="ear" x="17" y="40" width="9" height="20" rx="4"/><rect class="ear" x="94" y="40" width="9" height="20" rx="4"/>
-      <rect class="head" x="23" y="20" width="74" height="60" rx="26"/>
-      <rect class="visor" x="32" y="32" width="56" height="34" rx="16"/>
-      <g class="eyes ${state}">
-        <rect class="eye l" x="45" y="42" width="9" height="13" rx="4.5"/><rect class="eye r" x="66" y="42" width="9" height="13" rx="4.5"/>
-      </g>
-      <path class="mouth" d="M53 60 Q60 64 67 60"/>
-      <g class="arm l"><rect x="22" y="88" width="12" height="26" rx="6"/></g>
-      <g class="arm r"><rect x="86" y="88" width="12" height="26" rx="6"/></g>
-      <rect class="torso" x="36" y="82" width="48" height="38" rx="16"/>
-      <circle class="core" cx="60" cy="100" r="8"/>
-      <text class="core-g" x="60" y="104.5" text-anchor="middle">${state === 'waiting' ? '!' : '✦'}</text>
-    </g>
-    <g class="orbit front"><path d="M10 112 A50 11 0 0 0 110 112"/></g>
-  </svg>`;
+  return `<div class="bot st-${state}">
+    <div class="orbit back"><i></i></div>
+    <div class="bot-body">
+      <svg class="bot-svg" viewBox="0 0 120 150" aria-hidden="true">
+        <line class="ant" x1="60" y1="20" x2="60" y2="9"/>
+        <rect class="ear" x="17" y="40" width="9" height="20" rx="4"/><rect class="ear" x="94" y="40" width="9" height="20" rx="4"/>
+        <rect class="head" x="23" y="20" width="74" height="60" rx="26"/>
+        <rect class="visor" x="32" y="32" width="56" height="34" rx="16"/>
+        <path class="mouth" d="M53 60 Q60 64 67 60"/>
+        <rect class="torso" x="36" y="82" width="48" height="38" rx="16"/>
+      </svg>
+      <i class="tip"></i>
+      <i class="eye l"></i><i class="eye r"></i>
+      <i class="arm l"></i><i class="arm r"></i>
+      <i class="core">${state === 'waiting' ? '!' : '✦'}</i>
+    </div>
+    <div class="orbit front"><i></i></div>
+  </div>`;
 }
 
 const KIND_ICON: Record<AgentEvent['kind'], string> = { edit: 'edit', read: 'eye', search: 'search', run: 'terminal', web: 'globe', task: 'tasklist', other: 'tools' };
@@ -373,17 +376,42 @@ function toastText(e: AgentEvent) {
 /** Toasts above a robot: what it is doing now, and the step before. */
 export function toasts(a: AgentSession) {
   if (a.status === 'waiting')
-    return `<div class="toasts"><div class="toast warn" data-sel="${esc(a.id)}"><i class="codicon codicon-bell-dot"></i><span>${esc((a.statusNote || 'Needs you').slice(0, 48))}</span></div></div>`;
+    return `<div class="toast warn" data-sel="${esc(a.id)}"><i class="codicon codicon-bell-dot"></i><span>${esc((a.statusNote || 'Needs you').slice(0, 48))}</span></div>`;
   if (a.status !== 'working') return '';
   if (a.bgTasks && a.statusNote) {
     const latest = a.events[0];
-    return `<div class="toasts">${latest ? `<div class="toast prev k-${latest.kind}"><i class="codicon codicon-${KIND_ICON[latest.kind]}"></i><b>${VERB[latest.kind][1]}</b><span>${esc(toastText(latest))}</span></div>` : ''}<div class="toast now bgw" title="${esc(a.statusNote)}"><i class="codicon codicon-watch"></i><span>${esc(a.statusNote.slice(0, 60))}</span></div></div>`;
+    return `${latest ? `<div class="toast prev k-${latest.kind}"><i class="codicon codicon-${KIND_ICON[latest.kind]}"></i><b>${VERB[latest.kind][1]}</b><span>${esc(toastText(latest))}</span></div>` : ''}<div class="toast now bgw" title="${esc(a.statusNote)}"><i class="codicon codicon-watch"></i><span>${esc(a.statusNote.slice(0, 60))}</span></div>`;
   }
   if (!a.events.length) return '';
   const [now, prev] = a.events;
   const t = (e: AgentEvent, cls: string) =>
     `<div class="toast ${cls} k-${e.kind}" title="${esc(`${e.tool} ${e.target}`)}"><i class="codicon codicon-${KIND_ICON[e.kind]}"></i><b>${e.kind === 'other' ? esc(e.tool) : VERB[e.kind][cls === 'now' ? 0 : 1]}</b><span>${esc(toastText(e))}</span></div>`;
-  return `<div class="toasts">${prev ? t(prev, 'prev') : ''}${t(now, 'now')}</div>`;
+  return `${prev ? t(prev, 'prev') : ''}${t(now, 'now')}`;
+}
+
+const ZZ = '<div class="zz"><i>z</i><i>z</i><i>z</i></div>';
+const SPARKS = '<div class="sparks"><i></i><i></i><i></i><i></i><i></i></div>';
+
+/**
+ * One robot. The slot's markup is rebuilt only when a different agent (or a different status) takes it;
+ * the toasts and the label underneath update on their own. That keeps the robot's CSS animations
+ * running smoothly across state updates instead of restarting on every tool call.
+ */
+function robotHtml(a: AgentSession | undefined, i: number) {
+  const mid = i === 1 ? 'mid' : '';
+  if (!a)
+    return `<div class="rbt ghost ${mid}">
+      <div class="toasts"></div>
+      ${robotSvg('sleep')}${ZZ}
+      <div class="bot-label"><b>Free slot</b><span>${cmd('＋ Launch', 'agent36.newAgent', [], 'xs')}</span></div>
+    </div>`;
+  const state = a.status === 'working' ? 'work' : a.status === 'waiting' ? 'waiting' : 'sleep';
+  return `<div class="rbt ${a.status} ${mid}" style="--bot:${hue(a.id)}" data-sel="${esc(a.id)}">
+      <div class="toasts" id="rbt-${i}-toasts"></div>
+      ${robotSvg(state)}
+      ${a.status === 'idle' ? ZZ : ''}${a.status === 'working' ? SPARKS : ''}
+      <div class="bot-label" id="rbt-${i}-label"></div>
+    </div>`;
 }
 
 function renderStage(s: MissionState) {
@@ -399,27 +427,24 @@ function renderStage(s: MissionState) {
   const cast: (AgentSession | undefined)[] = [...list];
   while (cast.length < 3) cast.push(undefined);
   const order = [cast[1], cast[0], cast[2]]; // the most important agent stands in the middle
-  setHtml(
-    'stage',
-    order
-      .map((a, i) => {
-        if (!a)
-          return `<div class="rbt ghost ${i === 1 ? 'mid' : ''}" style="--bot:${PALETTE[(i + 2) % PALETTE.length]}">
-            ${robotSvg('sleep')}<div class="zz"><i>z</i><i>z</i><i>z</i></div>
-            <div class="bot-label"><b>Free slot</b><span>${cmd('＋ Launch', 'agent36.newAgent', [], 'xs')}</span></div>
-          </div>`;
-        const state = a.status === 'working' ? 'work' : a.status === 'waiting' ? 'waiting' : 'sleep';
-        const bubble = toasts(a);
-        return `<div class="rbt ${a.status} ${i === 1 ? 'mid' : ''}" style="--bot:${hue(a.id)}" data-sel="${esc(a.id)}">
-          ${bubble}
-          ${robotSvg(state)}
-          ${a.status === 'idle' ? '<div class="zz"><i>z</i><i>z</i><i>z</i></div>' : ''}
-          ${a.status === 'working' ? '<div class="sparks"><i></i><i></i><i></i><i></i><i></i></div>' : ''}
-          <div class="bot-label"><b title="${esc(a.title)}">${esc(a.title)}</b><span>${a.status === 'working' ? 'working' : a.status === 'waiting' ? 'needs you' : 'idle'} · ${a.filesTouched.length} file${a.filesTouched.length === 1 ? '' : 's'}</span></div>
-        </div>`;
-      })
-      .join(''),
-  );
+  if (setHtml('stage', order.map((_, i) => `<div class="slot" id="slot-${i}"></div>`).join('')))
+    for (let i = 0; i < 3; i++) invalidate(`slot-${i}`, `rbt-${i}-toasts`, `rbt-${i}-label`);
+  order.forEach((a, i) => {
+    const slot = document.getElementById(`slot-${i}`);
+    if (!slot) return;
+    const key = a ? `${a.id}|${a.status}` : 'ghost';
+    if (slot.dataset.key !== key) {
+      slot.dataset.key = key;
+      invalidate(`rbt-${i}-toasts`, `rbt-${i}-label`);
+      setHtml(`slot-${i}`, robotHtml(a, i));
+    }
+    if (!a) return;
+    setHtml(`rbt-${i}-toasts`, toasts(a));
+    setHtml(
+      `rbt-${i}-label`,
+      `<b title="${esc(a.title)}">${esc(a.title)}</b><span>${a.status === 'working' ? 'working' : a.status === 'waiting' ? 'needs you' : 'idle'} · ${a.filesTouched.length} file${a.filesTouched.length === 1 ? '' : 's'}</span>`,
+    );
+  });
 }
 
 function ring(pct: number, label: string) {
@@ -483,7 +508,7 @@ function liveView(a: AgentSession, s: MissionState) {
   if (a.status === 'working' && a.bgTasks && a.statusNote)
     return `<div class="lv lv-search"><div class="radar"><i></i><b></b></div><div><b>Waiting on background work</b><p>${esc(a.statusNote.replace(/^Waiting on /, ''))}</p><p class="dim">Claude ended its turn and will continue when the task reports back.</p></div></div>`;
   if (a.status !== 'working' || !ev)
-    return `<div class="lv lv-idle"><div class="lv-h"><span class="dim">Last reply</span><span class="time">${ago(a.lastActivity)} ago</span></div><p>${esc(a.lastMessage || a.lastPrompt || 'No messages yet.')}</p></div>`;
+    return `<div class="lv lv-idle"><div class="lv-h"><span class="dim">Last reply</span>${agoEl(a.lastActivity, 'time', ' ago')}</div><p>${esc(a.lastMessage || a.lastPrompt || 'No messages yet.')}</p></div>`;
   const name = ev.target.split('/').pop() || ev.target;
   if (ev.kind === 'edit' || ev.kind === 'read') {
     const seed = hashN(ev.target, 997);
@@ -538,15 +563,20 @@ function renderAgent(s: MissionState) {
   const since = Date.parse(a.turnAt || a.startedAt);
   const statusLine =
     a.status === 'working' ? `<span class="dot running"></span><b>${esc(a.title)}</b>&nbsp;is working…` : a.status === 'waiting' ? `<span class="dot pending"></span><b>${esc(a.title)}</b>&nbsp;needs you` : `<span class="dot ok"></span><b>${esc(a.title)}</b>&nbsp;is ${a.status}`;
+  // three independently updated regions: status line, the live view, the task card
+  if (setHtml('b-d-agent', '<div id="ax-status"></div><div id="ax-live"></div><div id="ax-task"></div>')) invalidate('ax-status', 'ax-live', 'ax-task');
   setHtml(
-    'b-d-agent',
+    'ax-status',
     `<div class="ax-status ${a.status}" style="--bot:${hue(a.id)}">
       <span class="ax-line">${statusLine}</span>
       ${a.status === 'working' ? `<span class="clock"><i class="codicon codicon-watch"></i> <span data-since="${since}"></span></span>` : ''}
       ${cmd('Open', 'claude-vscode.editor.open', [a.id], 'xs')}
-    </div>
-    ${liveView(a, s)}
-    <div class="task" style="--bot:${hue(a.id)}">
+    </div>`,
+  );
+  setHtml('ax-live', liveView(a, s));
+  setHtml(
+    'ax-task',
+    `<div class="task" style="--bot:${hue(a.id)}">
       <div class="task-h"><span class="task-ic">${glyph(a.id)}</span><div class="task-tt"><b>${esc(cur?.activeForm || a.title)}</b><span>${esc(a.lastPrompt || '')}</span></div></div>
       ${todos.length ? `<div class="prog-row"><span class="prog"><i style="width:${pct}%"></i></span><b>${pct}%</b></div>` : a.status === 'working' ? `<div class="prog-row"><span class="prog indet"><i></i></span><b class="dim">…</b></div>` : ''}
       <div class="task-meta">
@@ -601,7 +631,7 @@ function usageHtml(u: UsageState | undefined) {
   const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const today = new Date().getDay();
   const plan = u.plan
-    ? u.plan.limits.map(planRow).join('') + `<div class="dim tiny-r">updated ${ago(new Date(u.plan.fetchedAt).toISOString())}${ago(new Date(u.plan.fetchedAt).toISOString()) === 'now' ? '' : ' ago'} by Claude Code</div>`
+    ? u.plan.limits.map(planRow).join('') + `<div class="dim tiny-r">updated ${agoEl(new Date(u.plan.fetchedAt).toISOString(), 'ago', ' ago')} by Claude Code</div>`
     : `<div class="hint">Plan limits appear after Claude Code fetches them: run <code>/usage</code> in Claude Code once.</div>`;
   const tokens = u.available
     ? `<div class="utok"><span>Tokens <small>input + output + cache writes</small></span><span><b>${fmtTok(u.session)}</b> this session</span><span><b>${fmtTok(u.week)}</b> in 7 days</span><span><b>${u.messages.toLocaleString()}</b> requests</span></div>
@@ -672,7 +702,7 @@ function sessionsHtml(s: MissionState) {
     return `<div class="psess ${a.status}" style="--bot:${hue(a.id)}" data-pick-session="${esc(a.id)}" title="Open in Claude Code and show in the agent panel">
       <span class="av sm">${glyph(a.id)}</span>
       <span class="psess-m"><b>${esc(a.title)}</b><small>${what}</small></span>
-      ${tag}<span class="time">${ago(a.lastActivity)}</span>
+      ${tag}${agoEl(a.lastActivity)}
     </div>`;
   };
   const group = (label: string, list: AgentSession[]) => (list.length ? `<div class="psess-g">${label} <span class="dim">· ${list.length}</span></div>${list.map(row).join('')}` : '');
@@ -687,7 +717,7 @@ function mcpHtml(s: MissionState) {
   return `<div class="mcp-sum"><span><b>${m.configured}</b> configured</span><span><b class="ok">${m.active}</b> in use now</span><span><b>${m.servers.filter((x) => x.calls).length}</b> used this week</span></div>${m.servers
     .map(
       (x) => `<div class="mcp ${x.active ? 'on' : x.calls ? 'used' : ''} ${x.disabled ? 'off' : ''}">
-        <div class="mcp-h"><span class="mdot"></span><b>${esc(x.name)}</b><span class="spill mute">${SCOPE[x.scope] ?? x.scope}</span>${x.transport !== '—' ? `<span class="spill mute">${esc(x.transport)}</span>` : ''}${x.disabled ? '<span class="spill bad">disabled</span>' : ''}<span class="mcp-u">${x.active ? '<b class="ok">in use</b>' : x.lastUsed ? `${ago(new Date(x.lastUsed).toISOString())} ago` : 'not used this week'}${x.calls ? ` · ${x.calls} call${x.calls === 1 ? '' : 's'}` : ''}</span></div>
+        <div class="mcp-h"><span class="mdot"></span><b>${esc(x.name)}</b><span class="spill mute">${SCOPE[x.scope] ?? x.scope}</span>${x.transport !== '—' ? `<span class="spill mute">${esc(x.transport)}</span>` : ''}${x.disabled ? '<span class="spill bad">disabled</span>' : ''}<span class="mcp-u">${x.active ? '<b class="ok">in use</b>' : x.lastUsed ? agoEl(new Date(x.lastUsed).toISOString(), 'ago', ' ago') : 'not used this week'}${x.calls ? ` · ${x.calls} call${x.calls === 1 ? '' : 's'}` : ''}</span></div>
         ${x.target ? `<div class="mcp-t mono" title="${esc(x.target)}">${esc(x.target)}</div>` : ''}
         ${x.envKeys.length || x.headerKeys.length ? `<div class="mcp-k">${x.envKeys.map((k) => `<code title="environment variable (value hidden)">${esc(k)}</code>`).join('')}${x.headerKeys.map((k) => `<code title="header (value hidden)">${esc(k)}:</code>`).join('')}</div>` : ''}
         ${x.tools.length ? `<div class="mcp-tools">${x.tools.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
@@ -726,11 +756,6 @@ function upFor(secs: number) {
   return `${Math.max(1, Math.floor(secs / 60))}m`;
 }
 
-/** Cheap redraw when only the system sample changed. */
-export function renderSystemOnly(s: MissionState) {
-  renderSystem(s);
-}
-
 function renderSystem(s: MissionState) {
   const y = s.system;
   setHtml('h-d-sys', y ? `<span class="count" title="${esc(y.host)}">${esc(y.platform)} · ${y.cores} cores</span>` : '');
@@ -761,15 +786,20 @@ function renderSystem(s: MissionState) {
 }
 
 // ─────────────────────────────────────────── entry
-export function renderDeck(s: MissionState) {
-  renderGit(s);
-  renderSystem(s);
-  renderDeploysMini(s);
-  renderNotifsMini(s);
-  renderTodo(s);
-  renderStage(s);
-  renderTiles(s);
-  renderAgent(s);
+/**
+ * Draw the deck. `dirty` lists the top-level state slices that changed since the last draw
+ * (null = everything, e.g. after a UI interaction); widgets whose inputs did not move are skipped.
+ */
+export function renderDeck(s: MissionState, dirty: ReadonlySet<string> | null = null) {
+  const need = (...keys: string[]) => !dirty || keys.some((k) => dirty.has(k));
+  if (need('git', 'files')) renderGit(s);
+  if (need('system')) renderSystem(s);
+  if (need('deploys')) renderDeploysMini(s);
+  if (need('inbox', 'snoozedUntil', 'git', 'deploys', 'claudeInstalled', 'agents', 'triedAgentMode')) renderNotifsMini(s);
+  if (need('todos')) renderTodo(s);
+  if (need('agents')) renderStage(s);
+  if (need('agents', 'mcp', 'usage')) renderTiles(s);
+  if (need('agents', 'files')) renderAgent(s);
   renderPop(s);
   tickClocks();
 }

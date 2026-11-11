@@ -53,23 +53,41 @@ export const ui: UiState = {
   ...saved,
 };
 
-export const saveUi = () => vscode.setState(ui);
+/** Bumps on every saved UI change, so memoised views can tell "the user changed something" cheaply. */
+export let uiVersion = 0;
+export const saveUi = () => {
+  uiVersion++;
+  vscode.setState(ui);
+};
 export const post = (m: WebviewMessage) => vscode.postMessage(m);
 
 // ─────────────────────────── cached rendering: only touch the DOM when markup changed
 const htmlCache = new Map<string, string>();
-export function setHtml(id: string, html: string) {
-  if (htmlCache.get(id) === html) return;
+/** Replaces an element's markup when it differs from the last write. Returns true when the DOM was touched. */
+export function setHtml(id: string, html: string): boolean {
+  if (htmlCache.get(id) === html) return false;
   const el = document.getElementById(id);
-  if (!el) return;
+  if (!el) return false;
   htmlCache.set(id, html);
   el.innerHTML = html;
+  tickAgo(el);
+  return true;
 }
 export function invalidate(...ids: string[]) {
   for (const id of ids) htmlCache.delete(id);
 }
 export function invalidateAll() {
   htmlCache.clear();
+}
+
+/** Identity token for a state slice: patches replace slices wholesale, so a new object means new data. */
+const ids = new WeakMap<object, number>();
+let nextId = 1;
+export function idOf(o: unknown): number {
+  if (!o || typeof o !== 'object') return 0;
+  let n = ids.get(o);
+  if (!n) ids.set(o, (n = nextId++));
+  return n;
 }
 
 // ─────────────────────────── helpers
@@ -83,6 +101,23 @@ export function ago(iso?: string): string {
   if (s < 3600) return `${Math.round(s / 60)}m`;
   if (s < 86400) return `${Math.round(s / 3600)}h`;
   return `${Math.round(s / 86400)}d`;
+}
+
+/**
+ * A relative time that updates in place. The markup carries only the timestamp, so a card's HTML
+ * stays byte-identical as time passes and the DOM is never rewritten just to turn "3m" into "4m".
+ * `suffix` is appended unless the value is "now" (e.g. " ago").
+ */
+export const agoEl = (iso?: string, cls = 'time', suffix = '') =>
+  iso ? `<span class="${cls}" data-ago="${esc(iso)}"${suffix ? ` data-ago-suffix="${esc(suffix)}"` : ''}></span>` : `<span class="${cls}"></span>`;
+
+/** Fill / refresh every [data-ago] under `root` (the whole document by default). */
+export function tickAgo(root: ParentNode = document) {
+  for (const el of root.querySelectorAll<HTMLElement>('[data-ago]')) {
+    const t = ago(el.dataset.ago);
+    const text = t === 'now' ? (el.dataset.agoNow ?? t) : !t ? t : t + (el.dataset.agoSuffix ?? '');
+    if (el.textContent !== text) el.textContent = text;
+  }
 }
 
 export const dot = (h: Health | string, title = '') => `<span class="dot ${esc(h)}" title="${esc(title || h)}"></span>`;

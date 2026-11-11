@@ -1,5 +1,5 @@
 import type { InboxItem, MissionState } from '../../src/shared/types';
-import { MODE, ago, cmd, esc, setHtml, ui } from '../core';
+import { MODE, agoEl, cmd, esc, setHtml, ui } from '../core';
 
 const SRC_ICON: Record<string, string> = { ci: '⎇', deploy: '▲', agent: '⬡', review: '✓', code: '⌬' };
 const FILTERS = ['all', 'unread', 'ci', 'deploy', 'agent', 'code'];
@@ -40,7 +40,7 @@ export function noteHtml(i: InboxItem) {
       ${i.detail ? `<div class="ndetail" title="${esc(i.detail)}">${esc(i.detail)}</div>` : ''}
       ${i.actions.length ? `<div class="nacts">${i.actions.map((a, k) => `<button class="btn xs ${a.primary ? 'primary' : ''}" data-act="${esc(i.id)}" data-idx="${k}">${a.kind === 'fix' ? '✦ ' : ''}${esc(a.label)}</button>`).join('')}</div>` : ''}
     </div>
-    <span class="time">${ago(i.ts)}</span>
+    ${agoEl(i.ts)}
     <a class="ndismiss" title="Dismiss" data-inbox-op="dismiss" data-id="${esc(i.id)}">×</a>
   </div>`;
 }

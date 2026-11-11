@@ -1,11 +1,11 @@
 import type { DeployTarget, MissionState, PullRequest } from '../../src/shared/types';
-import { MODE, ago, cmd, dot, esc, link, setHtml, ui } from '../core';
+import { MODE, agoEl, cmd, dot, esc, link, setHtml, ui } from '../core';
 
 // ─────────────────────────────────────────── pull requests
 function prRow(p: PullRequest, compact: boolean) {
   const rv = { approved: 'ok', changes: 'fail', pending: 'pending', none: 'idle' }[p.reviewState];
   return `<li class="pr ${p.ci}">
-    <div class="pr-top">${dot(p.ci, p.ciSummary)}<span class="num">#${esc(p.number)}</span>${link(esc(p.title), p.url, 'pr-title')}${p.draft ? '<span class="tag">DRAFT</span>' : ''}${p.isBot ? '<span class="tag bot">AGENT</span>' : ''}<span class="time">${ago(p.updatedAt)}</span></div>
+    <div class="pr-top">${dot(p.ci, p.ciSummary)}<span class="num">#${esc(p.number)}</span>${link(esc(p.title), p.url, 'pr-title')}${p.draft ? '<span class="tag">DRAFT</span>' : ''}${p.isBot ? '<span class="tag bot">AGENT</span>' : ''}${agoEl(p.updatedAt)}</div>
     ${compact ? '' : `<div class="pr-meta"><span class="mono">⎇ ${esc(p.branch)}</span><span>@${esc(p.author)}</span><span class="ci ${p.ci}">CI: ${esc(p.ciSummary)}</span><span class="rv ${rv}">${esc(p.reviews)}</span></div>`}
   </li>`;
 }
@@ -51,7 +51,7 @@ export function renderDeploys(s: MissionState) {
         <span class="env ${d.isProduction ? 'prod' : ''}">${esc(d.env)}</span>
         <span class="dep-msg" title="${esc(d.message || d.project)}">${esc(d.message || d.project)}</span>
         ${d.commit ? `<span class="mono dim">${esc(d.commit)}</span>` : ''}
-        <span class="time">${ago(d.createdAt)}</span>
+        ${agoEl(d.createdAt)}
         <span class="dep-links">${d.url ? link('↗', d.url) : ''}${d.inspectUrl ? link('⌕', d.inspectUrl) : ''}</span>
       </li>`,
       )

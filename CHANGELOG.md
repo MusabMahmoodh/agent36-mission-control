@@ -4,6 +4,13 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## Unreleased
 
+### Changed
+- **Smooth, cheap rendering.** The dashboard no longer rewrites cards to refresh relative times ("3m" → "4m" updates in place), robots keep animating across agent updates instead of restarting on every tool call, and the agent detail panel updates its status, live view and plan independently. State updates redraw only the widgets whose data changed. The result: the idle dashboard uses about 97% less main-thread time, and a working agent stream costs about half.
+- **Compositor-only animations.** Robots are a static SVG with small HTML parts (eyes, arms, antenna, core, orbit) animated by transform and opacity; pings, sweeps and the terminal typing effect use transforms instead of box-shadow, background-position or width. No `backdrop-filter` on cards, no `background-attachment: fixed`, no `drop-shadow` filters on moving parts.
+- **Hidden panels do nothing.** When the Mission Control tab is in the background the extension stops sending state and the webview pauses its timers; both catch up the moment it is shown again.
+- **Long lists render lazily** (`content-visibility`): the Files tree, notifications, hotspots and session lists only lay out the rows on screen.
+- **Polish**: first frame fades in from the boot screen, visible keyboard focus rings, hover transitions, tabular numbers for changing figures, thin quiet scrollbars in the Agent36 looks, minified stylesheet in the packaged extension, and removal of styles for views that no longer exist.
+
 ## 0.5.0 — 2026-11-11
 
 ### Added

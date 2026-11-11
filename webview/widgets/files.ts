@@ -1,6 +1,6 @@
 import type { DirListing, FileActivity, MissionState } from '../../src/shared/types';
 import { dirKey } from '../../src/shared/types';
-import { ago, esc, post, ui } from '../core';
+import { agoEl, esc, post, ui } from '../core';
 import type { TN } from './code';
 
 /**
@@ -87,7 +87,7 @@ function fileRow(path: string, name: string, depth: number, f: FileActivity | un
     <span class="tfill"></span>
     ${f && (f.added || f.removed) ? `<span class="tdelta"><span class="add">+${f.added}</span> <span class="del">−${f.removed}</span></span>` : ''}
     ${st ? `<span class="st st-${st === 'U' ? 'u' : st}">${st}</span>` : ''}
-    ${f?.lastTouched ? `<span class="time">${ago(f.lastTouched)}</span>` : ''}
+    ${f?.lastTouched ? agoEl(f.lastTouched) : ''}
     ${linesCell(lines, name)}
   </div>`;
 }

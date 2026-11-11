@@ -1,5 +1,5 @@
 import type { AgentSession, MissionState, Worktree } from '../../src/shared/types';
-import { MODE, ago, cmd, dot, esc, fileLink, setHtml, shortPath, ui } from '../core';
+import { MODE, agoEl, cmd, dot, esc, fileLink, setHtml, shortPath, ui } from '../core';
 
 const STATUS_LABEL: Record<string, string> = { working: 'WORKING', waiting: 'NEEDS YOU', idle: 'IDLE', done: 'DONE' };
 const KIND_ICON: Record<string, string> = { edit: '✎', read: '◎', search: '⌕', run: '›_', web: '◍', task: '◇', other: '·' };
@@ -13,12 +13,12 @@ function sessionCard(a: AgentSession, compact: boolean) {
       ${dot(status, a.status)}
       <div class="agent-title" title="${esc(a.title)}">${esc(a.title)}</div>
       <span class="badge ${a.status}">${STATUS_LABEL[a.status]}</span>
-      <span class="time">${ago(a.lastActivity)}</span>
+      ${agoEl(a.lastActivity)}
     </div>
     ${a.statusNote && a.status === 'waiting' ? `<div class="agent-note">⚠ ${esc(a.statusNote)} ${cmd('Open', 'claude-vscode.editor.open', [a.id], 'xs')}</div>` : ''}
     ${!compact && a.lastPrompt ? `<div class="agent-prompt"><span>▸</span> ${esc(a.lastPrompt)}</div>` : ''}
     <ul class="events">${ev
-      .map((e) => `<li class="ev ${e.kind}"><i>${KIND_ICON[e.kind]}</i><b>${esc(e.tool)}</b>${e.kind === 'edit' || e.kind === 'read' ? fileLink(e.target, shortPath(e.target, 48)) : `<span>${esc(e.target)}</span>`}<em>${ago(e.ts)}</em></li>`)
+      .map((e) => `<li class="ev ${e.kind}"><i>${KIND_ICON[e.kind]}</i><b>${esc(e.tool)}</b>${e.kind === 'edit' || e.kind === 'read' ? fileLink(e.target, shortPath(e.target, 48)) : `<span>${esc(e.target)}</span>`}<em data-ago="${esc(e.ts)}"></em></li>`)
       .join('')}</ul>
     ${
       !compact

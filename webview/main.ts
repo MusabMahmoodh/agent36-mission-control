@@ -1,5 +1,5 @@
 import type { MissionState } from '../src/shared/types';
-import { MODE, THEMES, ago, cmd, dot, esc, invalidate, invalidateAll, post, saveUi, setHtml, ui } from './core';
+import { MODE, THEMES, agoEl, cmd, dot, esc, invalidate, invalidateAll, post, saveUi, setHtml, tickAgo, ui } from './core';
 import { renderAgents } from './widgets/agents';
 import { invalidateCode, renderCode } from './widgets/code';
 import { renderDeploys, renderPRs } from './widgets/delivery';
@@ -7,7 +7,7 @@ import { renderInbox, renderNotifCenter, renderNotifPop } from './widgets/inbox'
 import { onDirListing } from './widgets/files';
 import { onInsights, rescanDisk } from './widgets/insights';
 import { breakPopover, syncBreak } from './breakfx';
-import { closePop, deckShell, openPop, renderDeck, renderPop, renderSystemOnly, setSessionQuery, tickClocks, tickRotation, touchGit } from './widgets/deck';
+import { closePop, deckShell, openPop, renderDeck, renderPop, setSessionQuery, tickClocks, tickRotation, touchGit } from './widgets/deck';
 import { syncNative } from './native';
 import { isCodeFull, setCodeFull } from './codefocus';
 import { isEditing, resetLayout, syncLayout, toggleEdit, toggleWidget } from './layout';
@@ -169,25 +169,37 @@ function renderHeader(s: MissionState) {
     [
       kpi('Agents', `${working}<small>/${ss.filter((x) => x.status !== 'done').length}</small>`, waiting ? `<b class="warn">${waiting} need you</b>` : working ? 'working now' : 'standing by', waiting ? 'warn' : working ? 'live' : ''),
       kpi('Pull requests', `${prs.length}`, s.git.connected ? (failing ? `<b class="bad">${failing} failing CI</b>` : 'all checks clear') : s.git.provider === 'none' ? 'no provider' : 'not connected', failing ? 'bad' : ''),
-      kpi('Deploy', dep ? `${dot(dep.status)}${esc(dep.statusText || dep.status)}` : '—', dep ? `${esc(dep.env)} · ${ago(dep.createdAt)} ago` : s.deploys.length ? 'no data' : 'not configured', dep?.status === 'fail' ? 'bad' : dep?.status === 'running' ? 'live' : ''),
+      kpi('Deploy', dep ? `${dot(dep.status)}${esc(dep.statusText || dep.status)}` : '—', dep ? `${esc(dep.env)} · ${agoEl(dep.createdAt, 'ago', ' ago')}` : s.deploys.length ? 'no data' : 'not configured', dep?.status === 'fail' ? 'bad' : dep?.status === 'running' ? 'live' : ''),
       kpi('Inbox', `${unread}`, unreadErr ? `<b class="bad">${unreadErr} failure${unreadErr > 1 ? 's' : ''}</b> · ${s.files.length} files changed` : `<span class="add">+${add}</span> <span class="del">−${del}</span>${agentFiles ? ` · ${agentFiles} by agents` : ''}`, unreadErr ? 'bad' : unread ? 'live' : '', 'data-open-notifs="1"'),
     ].join(''),
   );
 }
 
 // ─────────────────────────────────────────── render loop
-function render() {
+// State arrives as patches of top-level slices. Between frames we remember which slices moved, so a
+// draw only rebuilds the widgets that read them; a draw after a UI interaction rebuilds everything.
+let dirty = new Set<string>();
+let dirtyAll = true;
+let booted = false;
+
+/** Draw the UI. `force` (the default for direct calls) redraws every widget; the frame loop passes false. */
+function render(force = true) {
   if (!S) return;
+  const changed: ReadonlySet<string> | null = force || dirtyAll ? null : dirty;
+  dirty = new Set();
+  dirtyAll = false;
   document.body.dataset.theme = S.theme || 'vscode';
   syncNative(document.body.dataset.theme === 'vscode');
   if (MODE === 'notifications') {
     renderNotifCenter(S);
     syncBreak(S);
+    firstPaint();
     return;
   }
   if (!S.hasWorkspace) {
     app.innerHTML = `<div class="empty big">Open a folder to start Mission Control.</div>`;
     invalidateAll();
+    firstPaint();
     return;
   }
   if (!document.getElementById(MODE === 'full' ? 'kpis' : 'grid')) shell();
@@ -198,7 +210,7 @@ function render() {
   }
   if (MODE === 'full') {
     renderHeader(S);
-    renderDeck(S);
+    renderDeck(S, changed);
     renderCode(S);
     syncLayout(S.deckLayout);
     renderPreview(S);
@@ -209,15 +221,27 @@ function render() {
     for (const w of S.layout) if (RENDER[w] && document.getElementById(`b-${w}`)) RENDER[w](S);
   }
   syncBreak(S);
-  setHtml('foot', `<span class="dot ok"></span> telemetry ${ago(S.updatedAt) === 'now' ? 'live' : ago(S.updatedAt)} · ${S.agents.hooksInstalled ? (S.agents.hooksLive ? 'live hooks' : 'hooks installed') : 'transcript mode'} · theme ${esc(S.theme)} · press ? for shortcuts`);
+  setHtml(
+    'foot',
+    `<span class="dot ok"></span> telemetry <span data-ago="${esc(S.updatedAt)}" data-ago-now="live"></span> · ${S.agents.hooksInstalled ? (S.agents.hooksLive ? 'live hooks' : 'hooks installed') : 'transcript mode'} · theme ${esc(S.theme)} · press ? for shortcuts`,
+  );
+  firstPaint();
+}
+
+/** The boot screen fades into the first real frame. */
+function firstPaint() {
+  if (booted) return;
+  booted = true;
+  app.classList.add('ready');
 }
 
 let raf = 0;
-const scheduleRender = () => {
+const scheduleRender = (force = false) => {
+  if (force) dirtyAll = true;
   if (raf) return;
   raf = requestAnimationFrame(() => {
     raf = 0;
-    render();
+    render(false);
   });
 };
 
@@ -225,6 +249,8 @@ window.addEventListener('message', (e) => {
   const m = e.data;
   if (m?.type === 'focusCmd') {
     (document.getElementById('cb-input') as HTMLInputElement | null)?.focus();
+  } else if (m?.type === 'visibility') {
+    setVisible(!!m.visible);
   } else if (m?.type === 'previewScan' || m?.type === 'previewUrl') {
     onPreviewMessage(m);
   } else if (m?.type === 'insights' || m?.type === 'disk') {
@@ -241,14 +267,12 @@ window.addEventListener('message', (e) => {
     });
   } else if (m?.type === 'patch') {
     S = (m.full || !S ? { ...(S ?? {}), ...m.patch } : { ...S, ...m.patch }) as MissionState;
-    const keys = Object.keys(m.patch ?? {});
-    if (!m.full && MODE === 'full' && keys.length && keys.every((k) => k === 'system' || k === 'updatedAt') && document.getElementById('kpis')) {
-      renderSystemOnly(S);
-      if (isPreview()) renderPreview(S);
-    } else scheduleRender();
+    if (m.full) dirtyAll = true;
+    else for (const k of Object.keys(m.patch ?? {})) dirty.add(k);
+    scheduleRender();
   } else if (m?.type === 'state') {
     S = m.state as MissionState;
-    scheduleRender();
+    scheduleRender(true);
   }
 });
 
@@ -455,12 +479,41 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-setInterval(render, 20000); // refresh relative times
-setInterval(tickClocks, 1000);
-// the Git card view and the usage tile rotate on their own timers (see tickRotation)
-setInterval(() => {
-  if (tickRotation(S)) render();
-}, 1000);
+// ─────────────────────────────────────────── timers
+// Everything periodic lives here so it can stop while the panel is hidden (the extension tells us)
+// or the window is in the background, and resume with one fresh draw when we are visible again.
+let timers: ReturnType<typeof setInterval>[] = [];
+let visible = true;
+function startTimers() {
+  if (timers.length) return;
+  timers = [
+    setInterval(tickAgo, 30000), // relative times, in place
+    setInterval(() => render(), 60000), // time-based highlights (fresh / recent) and anything missed
+    setInterval(tickClocks, 1000),
+    // the Git card view and the usage tile rotate on their own timers (see tickRotation)
+    setInterval(() => {
+      if (tickRotation(S)) scheduleRender(true);
+    }, 1000),
+  ];
+}
+function stopTimers() {
+  timers.forEach(clearInterval);
+  timers = [];
+}
+let panelVisible = true; // the extension reports the panel's tab state
+function setVisible(panel: boolean) {
+  panelVisible = panel;
+  const now = panelVisible && !document.hidden;
+  if (now === visible) return;
+  visible = now;
+  if (visible) {
+    startTimers();
+    tickAgo();
+    scheduleRender(true);
+  } else stopTimers();
+}
+document.addEventListener('visibilitychange', () => setVisible(panelVisible));
+startTimers();
 // interacting with the Git card holds its current view
 for (const ev of ['pointerdown', 'wheel', 'keydown'])
   document.addEventListener(ev, (e) => {

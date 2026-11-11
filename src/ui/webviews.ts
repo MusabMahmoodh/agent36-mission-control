@@ -86,9 +86,22 @@ export class DashboardPanel implements vscode.Disposable {
   private constructor(readonly panel: vscode.WebviewPanel, extUri: vscode.Uri, getState: () => MissionState, onMessage: MessageHandler, onState: vscode.Event<MissionState>) {
     panel.webview.html = getHtml(panel.webview, extUri, 'full', getState().theme);
     this.sync = new StateSync(panel.webview);
+    // A hidden panel (another tab in front) gets no state traffic: nothing to serialise, nothing for
+    // the webview to draw. It tells the webview to pause its timers, and catches up when revealed.
+    let stale = false;
     this.disposables.push(
       panel.webview.onDidReceiveMessage((m: WebviewMessage) => (m.type === 'ready' ? this.sync.post(getState(), true) : onMessage(m, (x) => void panel.webview.postMessage(x)))),
-      onState((s) => this.sync.post(s)),
+      onState((s) => {
+        if (panel.visible) this.sync.post(s);
+        else stale = true;
+      }),
+      panel.onDidChangeViewState(() => {
+        this.post({ type: 'visibility', visible: panel.visible });
+        if (panel.visible && stale) {
+          stale = false;
+          this.sync.post(getState());
+        }
+      }),
       panel.onDidDispose(() => this.dispose()),
     );
   }

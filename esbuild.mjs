@@ -7,10 +7,15 @@ const watch = process.argv.includes('--watch');
 mkdirSync('dist', { recursive: true });
 // VS Code's own icon font, so the dashboard uses the same icons as the rest of the editor
 for (const f of ['codicon.css', 'codicon.ttf']) copyFileSync(`node_modules/@vscode/codicons/dist/${f}`, `dist/${f}`);
+// The three stylesheets become one file; in production it is minified like the scripts.
 const copyCss = {
   name: 'copy-css',
   setup(build) {
-    build.onEnd(() => writeFileSync('dist/webview.css', ['webview/style.css', 'webview/deck.css', 'webview/native.css'].map((f) => readFileSync(f, 'utf8')).join('\n')));
+    build.onEnd(async () => {
+      const css = ['webview/style.css', 'webview/deck.css', 'webview/native.css'].map((f) => readFileSync(f, 'utf8')).join('\n');
+      const out = production ? (await esbuild.transform(css, { loader: 'css', minify: true })).code : css;
+      writeFileSync('dist/webview.css', out);
+    });
   },
 };
 
