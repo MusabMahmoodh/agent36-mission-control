@@ -7,12 +7,17 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## 0.5.0 — 2026-11-11
 
 ### Added
-- **Three-column deck**: sessions, PRs, deployments, notifications and todo on the left; the agents stage, KPI tiles, command bar, agent activity and codebase in the center; the selected agent and usage on the right. Two columns below 1320px (Agent Mode), one on narrow windows.
-- **Agents stage**: each active agent is an animated robot (typing, waving when it needs you, dozing when idle) with a bubble showing its current tool and file.
+- **Three-column deck**: workflow on the left (Git, pull requests, deployments, notifications, todo), agents in the center (robots, KPI tiles, command bar, Claude usage), agent work and files on the right (the selected agent, codebase). Two columns below 1320px (Agent Mode), one on narrow windows.
+- **Match VS Code** look, now the default: the dashboard uses your color theme, fonts and codicons, and follows theme switches live. The Agent36 looks are still one click away.
+- **Agents**: each active agent is an animated robot with toasts showing what it is doing (current and previous action); it waves when it needs you.
 - **Agent detail**: a live view of the current action (editor, terminal, search), the agent's own plan from TodoWrite / TaskCreate with progress and current step, elapsed time for the current prompt, last edited file with `+/−`, and tool calls per minute.
-- **Usage**: Claude Code tokens in the current 5-hour window (with reset time), the last 7 days and the last 7 days on Opus/Fable, plus a daily chart, from local transcripts across all projects. Budgets: `agent36.usage.sessionTokens`, `agent36.usage.weeklyTokens`, `agent36.usage.weeklyPremiumTokens`.
+- **Git card**: branch switcher, ahead/behind with Pull / Push / Sync, changes (and how many came from agents), stashes, Commit, recent commits.
+- **Notifications dropdown** under the 🔔.
+- **Claude usage**: the same session / weekly / per-model limits as `/usage`, read from Claude Code's cache, plus token counts and a 7-day chart from local transcripts.
 - **Todo** list per workspace; ✦ hands a todo to an agent.
-- **Agent activity** feed across all agents.
+
+### Changed
+- Agent Mode no longer switches the VS Code color theme unless `agent36.agentMode.applyTheme` is on.
 
 ## 0.4.0 — 2026-11-11
 

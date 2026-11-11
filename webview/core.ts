@@ -98,6 +98,7 @@ export function shortPath(p: string, max = 52) {
 }
 
 export const THEMES: [string, string][] = [
+  ['vscode', 'Match VS Code'],
   ['neon', 'Neon'],
   ['aurora', 'Aurora'],
   ['ember', 'Ember'],

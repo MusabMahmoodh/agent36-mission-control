@@ -74,6 +74,24 @@ export function renderInbox(s: MissionState) {
   );
 }
 
+/** Dropdown under the header bell (full dashboard). */
+export function renderNotifPop(s: MissionState) {
+  const unread = s.inbox.filter((i) => !i.read).length;
+  const snoozed = Date.now() < s.snoozedUntil;
+  setHtml(
+    'npop-head',
+    `<b>Notifications</b>${unread ? `<span class="nbub">${unread}</span>` : ''}
+     <span class="npop-acts">
+       ${snoozed ? `<a class="lnk xs-l" data-snooze="0" title="Resume pop-ups">snoozed ✕</a>` : `<a class="lnk xs-l" data-snooze="60" title="Mute pop-ups for an hour"><i class="codicon codicon-bell-slash"></i></a>`}
+       ${s.inbox.length ? '<a class="lnk xs-l" data-inbox-op="readAll" title="Mark all read"><i class="codicon codicon-check-all"></i></a><a class="lnk xs-l" data-inbox-op="clear" title="Clear all"><i class="codicon codicon-clear-all"></i></a>' : ''}
+       <a class="lnk xs-l" data-cmd="agent36.openNotifications" data-args="[]" title="Open the notification center"><i class="codicon codicon-link-external"></i></a>
+     </span>`,
+  );
+  setHtml('npop-filters', s.inbox.length ? filterChips() : '');
+  const list = filtered(s);
+  setHtml('npop-list', list.slice(0, 40).map(noteHtml).join('') || `<div class="empty sm">${s.inbox.length ? 'Nothing here for this filter.' : EMPTY}</div>`);
+}
+
 /** Dedicated notification center (its own sidebar view). */
 export function renderNotifCenter(s: MissionState) {
   const app = document.getElementById('app')!;

@@ -1,13 +1,13 @@
 /* ═════════════════════════ deck: the three-column dashboard ═════════════════════════ */
 .deck3 {
   display: grid; gap: 14px; align-items: start;
-  grid-template-columns: minmax(250px, 290px) minmax(0, 1fr) minmax(310px, 390px);
+  grid-template-columns: minmax(250px, 290px) minmax(0, 1fr) minmax(340px, 470px);
   grid-template-areas: 'L C R';
 }
 .colL { grid-area: L; } .colC { grid-area: C; } .colR { grid-area: R; }
 .colL, .colC, .colR { display: grid; gap: 14px; min-width: 0; align-content: start; }
 @media (max-width: 1320px) {
-  .deck3 { grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); grid-template-areas: 'R C' 'L C'; grid-template-rows: auto 1fr; }
+  .deck3 { grid-template-columns: minmax(0, 1fr) minmax(330px, 420px); grid-template-areas: 'C R' 'L R'; grid-template-rows: auto 1fr; }
 }
 @media (max-width: 860px) {
   .deck3 { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'C' 'R' 'L'; }
@@ -18,7 +18,7 @@
 .deck3 .card-head h2 small { color: var(--dim); font-weight: 500; font-size: 11px; margin-left: 4px; }
 .deck3 .card-body { padding: 8px 10px 10px; }
 .colL .card-body { max-height: 340px; }
-.colC .w-code { max-height: 760px; }
+.colR .w-code { max-height: 860px; }
 .viewall { color: var(--blue); font-size: 11.5px; white-space: nowrap; }
 .viewall:hover { color: var(--cyan); }
 body[data-theme] .viewall { color: rgb(var(--blue-rgb)); }
@@ -353,3 +353,52 @@ body[data-theme='daylight'] .bot-svg .visor { fill: #1e293b; }
 @media (prefers-reduced-motion: reduce) {
   .hero::before, .hero::after, .bot-float, .eyes .eye, .rbt .arm, .sparks, .zz, .bubble-say, .cl.new i, .scanline, .radar i, .orbs, .mbars i, .eq i { animation: none !important; }
 }
+
+/* plan limits, same layout as Claude Code's /usage */
+.prow { padding: 6px 2px 8px; display: grid; gap: 5px; }
+.prow-h { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--text); }
+.prow-h b { font-weight: 600; }
+.prow .ubar { height: 6px; }
+.prow small { color: var(--dim); font-size: 11px; }
+.prow.warn .ubar i { background: var(--amber); } .prow.bad .ubar i { background: var(--red); }
+.utok { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--dim); }
+.utok > span:first-child { color: var(--text); width: 100%; }
+.utok small { color: var(--dim); margin-left: 4px; }
+.utok b { color: var(--text); font-weight: 600; }
+.unote code, .hint code { font-family: var(--mono); font-size: 11px; }
+
+/* ───────── agent toasts (what each robot is doing) */
+.toasts { display: grid; justify-items: center; align-content: end; gap: 4px; min-height: 58px; width: 100%; margin-bottom: 4px; }
+.toast { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; overflow: hidden; box-sizing: border-box; padding: 4px 9px; border-radius: 6px; font-size: 11.5px; white-space: nowrap; color: var(--text); background: rgb(var(--surface)); border: 1px solid var(--line-strong); box-shadow: 0 4px 14px rgba(var(--shadow-rgb), 0.35); }
+.toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.toast b { font-weight: 600; }
+.toast .codicon { font-size: 13px; color: var(--bot); }
+.toast.now { animation: toastin 0.35s ease-out; border-left: 2px solid var(--bot); }
+.toast.prev { opacity: 0.5; transform: scale(0.92); font-size: 11px; }
+.toast.warn { border-color: var(--amber); color: var(--amber); cursor: pointer; }
+.toast.warn .codicon { color: var(--amber); }
+.toast.warn span { color: var(--text); font-family: var(--sans); }
+@keyframes toastin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.stage { margin-top: 8px; }
+.rbt { width: 190px; } .rbt.mid { width: 210px; }
+.udays { max-width: 460px; }
+
+/* ───────── git card */
+.gbranch { display: flex; align-items: center; gap: 8px; padding: 2px 4px 6px; }
+.gname { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gname:hover { color: var(--cyan); }
+.gright { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; flex: none; }
+.gsync { display: inline-flex; gap: 8px; font-size: 11.5px; color: var(--dim); }
+.gsync .codicon { font-size: 12px; }
+.gchanges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 4px 8px; font-size: 12px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.gcommit .codicon { font-size: 14px; color: var(--dim); flex: none; }
+
+/* ───────── notifications dropdown */
+.npop { position: fixed; top: 54px; right: 22px; width: min(400px, calc(100vw - 32px)); max-height: min(70vh, 640px); display: flex; flex-direction: column; z-index: 60; border-radius: 8px; border: 1px solid var(--line-strong); background: rgb(var(--surface)); box-shadow: 0 12px 36px rgba(var(--shadow-rgb), 0.45); animation: popin 0.15s ease-out; }
+.npop.hidden { display: none; }
+@keyframes popin { from { opacity: 0; transform: translateY(-6px); } }
+.npop-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.npop-acts { margin-left: auto; display: inline-flex; gap: 10px; align-items: center; }
+.npop-acts .codicon { font-size: 15px; }
+#npop-filters .filters { padding: 8px 12px 0; margin: 0; }
+.npop-list { overflow: auto; padding: 8px 10px 10px; }

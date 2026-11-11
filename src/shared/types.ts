@@ -18,8 +18,21 @@ export interface PullRequest {
   updatedAt: string;
 }
 
+export interface Commit {
+  hash: string;
+  subject: string;
+  author: string;
+  ts: string;
+}
+
 export interface GitState {
   provider: 'github' | 'gitlab' | 'none';
+  /** Local repository state (works without a provider). */
+  upstream?: string;
+  ahead?: number;
+  behind?: number;
+  stashes?: number;
+  commits?: Commit[];
   connected: boolean;
   needsAuth: boolean;
   repo?: string;
@@ -100,16 +113,24 @@ export interface TodoItem {
   done: boolean;
 }
 
-/** Token usage from local Claude Code transcripts (all projects). */
+/** One plan limit exactly as Claude Code's /usage shows it. */
+export interface PlanLimit {
+  label: string;
+  percent: number;
+  resetsAt?: number;
+  severity?: string;
+}
+
+/** Claude usage: plan limits cached by Claude Code, plus token counts from local transcripts (all projects). */
 export interface UsageState {
+  /** From Claude Code's own cache of /usage (~/.claude.json). Absent until Claude Code has fetched it once. */
+  plan?: { limits: PlanLimit[]; fetchedAt: number };
+  /** Token data found in the transcripts. */
   available: boolean;
-  /** Tokens in the current 5-hour window. */
+  /** Tokens in the current 5-hour window (input + output + cache writes). */
   session: number;
   sessionResetsAt?: number;
   week: number;
-  premiumWeek: number;
-  premiumLabel: string;
-  limits: { session: number; week: number; premium: number };
   /** Tokens per day, oldest first (7 days). */
   daily: number[];
   messages: number;

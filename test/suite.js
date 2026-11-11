@@ -79,13 +79,14 @@ exports.run = async function () {
   await wait(300);
   assert.strictEqual(api.getState().inbox.filter((i) => !i.read).length, 0, 'mark all read');
 
-  // agent mode on: dashboard left, [agent / terminal] right
+  // agent mode on: dashboard left, [agent / terminal] right; the user's color theme is left alone by default
+  const themeBefore = vscode.workspace.getConfiguration().get('workbench.colorTheme');
   await vscode.commands.executeCommand('agent36.toggleAgentMode');
   await wait(2000);
   const theme = vscode.workspace.getConfiguration().get('workbench.colorTheme');
   const minimap = vscode.workspace.getConfiguration().get('editor.minimap.enabled');
   console.log('agent mode on → theme:', theme, 'minimap:', minimap);
-  assert.strictEqual(theme, 'Agent36 Neon');
+  assert.strictEqual(theme, themeBefore, 'color theme unchanged');
   const groups = vscode.window.tabGroups.all.map((g) => `${g.viewColumn}:[${g.tabs.map((t) => t.label).join(', ')}]`);
   console.log('agent mode groups:', groups.join('  '));
   const g1 = vscode.window.tabGroups.all.find((g) => g.viewColumn === 1);
@@ -113,8 +114,11 @@ exports.run = async function () {
   // deck data: personal todos, usage from local transcripts, agent plan fields
   const s4 = api.getState();
   assert.ok(Array.isArray(s4.todos), 'todos list');
-  assert.ok(s4.usage && s4.usage.limits.session > 0 && s4.usage.daily.length === 7, 'usage computed');
-  console.log('usage:', JSON.stringify({ available: s4.usage.available, session: s4.usage.session, week: s4.usage.week, label: s4.usage.premiumLabel }));
+  assert.strictEqual(s4.theme, 'vscode', 'matches VS Code by default');
+  assert.ok(Array.isArray(s4.git.commits) && s4.git.commits.length > 0, 'recent commits');
+  console.log('git:', JSON.stringify({ upstream: s4.git.upstream, ahead: s4.git.ahead, behind: s4.git.behind, commits: s4.git.commits.length }));
+  assert.ok(s4.usage && s4.usage.daily.length === 7, 'usage computed');
+  console.log('usage:', JSON.stringify({ available: s4.usage.available, session: s4.usage.session, week: s4.usage.week, plan: s4.usage.plan && s4.usage.plan.limits.map((l) => `${l.label} ${l.percent}%`).join(', ') }));
   console.log('spark:', JSON.stringify(s4.agents.sessions.find((x) => x.id === 'test-hook-session-2')?.spark?.slice(-3)));
   console.log('ALL INTEGRATION CHECKS PASSED');
 };

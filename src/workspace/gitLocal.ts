@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { git } from '../util';
-import type { FileActivity, Worktree } from '../shared/types';
+import type { Commit, FileActivity, Worktree } from '../shared/types';
 
 export interface Remote {
   host: string;
@@ -161,4 +161,22 @@ async function indexMtime(wt: string): Promise<number> {
   } catch {
     return 0;
   }
+}
+
+/** Upstream, ahead/behind, stash count and the latest commits on the current branch. */
+export async function localInfo(cwd: string): Promise<{ upstream?: string; ahead?: number; behind?: number; stashes: number; commits: Commit[] }> {
+  const [up, counts, stash, log] = await Promise.all([
+    git(cwd, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}').then((s) => s.trim(), () => undefined),
+    git(cwd, 'rev-list', '--left-right', '--count', '@{u}...HEAD').then((s) => s.trim().split(/\s+/).map(Number), () => undefined),
+    git(cwd, 'stash', 'list').then((s) => s.split('\n').filter(Boolean).length, () => 0),
+    git(cwd, 'log', '-6', '--format=%h%x1f%s%x1f%an%x1f%cI').then((s) => s, () => ''),
+  ]);
+  const commits = log
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => {
+      const [hash, subject, author, ts] = l.split('\x1f');
+      return { hash, subject: (subject ?? '').slice(0, 140), author: author ?? '', ts: ts ?? '' };
+    });
+  return { upstream: up, behind: counts?.[0], ahead: counts?.[1], stashes: stash, commits };
 }

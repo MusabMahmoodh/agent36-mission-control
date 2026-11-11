@@ -45,17 +45,21 @@ Agent cards, inbox items and the Codebase header offer **review**. This opens a 
 
 ## ▦ The deck
 
-The full dashboard has three columns (two below 1320px, such as in Agent Mode, and one on narrow windows).
+The full dashboard has three columns (two below 1320px, such as in Agent Mode, and one on narrow windows). It uses your VS Code color theme, fonts and codicons by default.
 
 ![Dashboard](assets/dashboard.png)
 
-- **Left**: Active sessions (with a per-agent activity meter), Pull requests, Deployments with a health pill, Notifications, and a **Todo** list. Todos are stored per workspace; ✦ hands one to an agent as its prompt.
-- **Center**: the **stage**, where each active agent is a robot. Working robots type on a holographic keyboard with a bubble showing the tool and file (`EDIT meter.ts`, `RUN npm test`); a robot that needs you turns amber and waves; idle ones doze. Empty slots offer **＋ Launch**. Below it: KPI tiles (agents, PRs, deployment, weekly usage ring), the command bar, **Agent activity** (every tool call across agents, newest first) and the Codebase card.
-- **Right**: the selected agent (click a robot, a session or a tab):
+- **Left, workflow**:
+  - **Git**: branch (click to switch), ahead/behind its upstream with **Pull / Push / Sync**, uncommitted changes with `+/−` and how many came from agents, stashes, **Commit**, and the latest commits.
+  - **Pull requests**, **Deployments** with a health pill, **Notifications**, and a **Todo** list (stored per workspace; ✦ hands a todo to an agent as its prompt).
+- **Center, agents**: each active agent is a robot. Working robots type, with **toasts** above them showing the current action and the one before (`editing meter.ts`, `running npm test`); a robot that needs you turns amber and waves, with the reason in its toast; idle ones doze. Empty slots offer **＋ Launch**. Below: KPI tiles, the command bar and **Claude usage**.
+- **Right, agent work and files**: the selected agent (click a robot or a tab):
   - status and a live **elapsed timer** for the current prompt, plus **Open** to jump into the session
   - a **live view** of what it is doing right now: an editor with lines being typed for edits, a scanning highlight for reads, a terminal typing the command for runs, a radar for searches
   - its **plan**: the steps from TodoWrite / TaskCreate with a progress bar, `Step 3 / 5`, the last edited file with `+/−`, and a tool-calls-per-minute chart
-- **Usage**: tokens (input + output + cache writes) in the current 5-hour window with time to reset, the last 7 days, and the last 7 days on premium models (Opus / Fable), plus a daily chart. It reads every project's transcripts under `~/.claude/projects`, locally. Claude Code doesn't publish plan limits locally, so the bars are relative to budgets you set (`agent36.usage.*`).
+  - then the **Codebase** card (file tree, map, list, deps).
+- **Notifications dropdown**: the 🔔 in the header opens every notification with filters and one-click actions.
+- **Claude usage**: the same limits Claude Code's `/usage` shows (session, weekly, weekly per model) with reset times, read from Claude Code's cache in `~/.claude.json` and labeled with when Claude Code last fetched them. Below, token counts (input + output + cache writes) for the current window and the last 7 days, with a daily chart, from local transcripts across all projects.
 
 ## ⬡ Agents
 
@@ -130,13 +134,14 @@ It closes the side bar and panel, turns off the minimap and breadcrumbs, and app
 
 | Theme | Feel |
 |---|---|
+| **Match VS Code** (default) | Your color theme, fonts and icons |
 | **Neon** | Cyan & magenta on deep space (signature) |
 | **Aurora** | Teal & violet northern lights |
 | **Ember** | Warm amber & coral, low blue light for late nights |
 | **Matrix** | Phosphor-green terminal |
 | **Daylight** | Clean light theme |
 
-Click a swatch in the dashboard header, or run **Agent36: Select Theme…**, which also offers to switch VS Code to the matching color theme. `auto` follows your editor: if you use one of the Agent36 color themes it matches it, otherwise light themes map to Daylight and dark themes to Neon.
+Click a swatch in the dashboard header, or run **Agent36: Select Theme…**, which also offers to switch VS Code to the matching color theme. `auto` (the default) matches your editor: if you use one of the Agent36 color themes the dashboard takes that look, otherwise it uses your theme's own colors.
 
 ![Themes](assets/themes.png)
 

@@ -361,8 +361,8 @@
         },
         "agent36.agentMode.applyTheme": {
           "type": "boolean",
-          "default": true,
-          "description": "Switch to the Agent36 Neon theme when Agent Mode is turned on."
+          "default": false,
+          "description": "Switch VS Code to the Agent36 color theme matching the dashboard look when Agent Mode is turned on."
         },
         "agent36.notifications.toasts": {
           "type": "string",
@@ -398,6 +398,7 @@
           "type": "string",
           "enum": [
             "auto",
+            "vscode",
             "neon",
             "aurora",
             "ember",
@@ -406,14 +407,15 @@
           ],
           "default": "auto",
           "enumDescriptions": [
-            "Follow the VS Code theme (light → Daylight, dark → Neon)",
+            "Follow VS Code: match your color theme, unless it is one of the Agent36 themes",
+            "Always use your VS Code color theme, fonts and icons",
             "Cyan & magenta on deep space",
             "Teal & violet northern lights",
             "Warm amber & coral, low blue light",
             "Phosphor green terminal",
             "Clean light theme"
           ],
-          "description": "Mission Control dashboard theme. Use the \"Agent36: Select Theme\" command to also switch VS Code to the matching color theme."
+          "description": "Mission Control look. By default it matches your VS Code color theme. The Agent36 looks are optional; \"Agent36: Select Theme\" can also switch VS Code to the matching color theme."
         },
         "agent36.break.minutes": {
           "type": "number",
@@ -444,24 +446,6 @@
           "default": 50,
           "minimum": 0,
           "description": "Suggest a break after this many minutes of focus (0 turns reminders off). The status bar shows the countdown."
-        },
-        "agent36.usage.sessionTokens": {
-          "type": "number",
-          "default": 10000000,
-          "minimum": 1,
-          "description": "Token budget for one 5-hour Claude window (input + output + cache writes). Drives the Usage bars; set it to what your plan allows."
-        },
-        "agent36.usage.weeklyTokens": {
-          "type": "number",
-          "default": 150000000,
-          "minimum": 1,
-          "description": "Token budget for 7 days across all models."
-        },
-        "agent36.usage.weeklyPremiumTokens": {
-          "type": "number",
-          "default": 100000000,
-          "minimum": 1,
-          "description": "Token budget for 7 days on premium models (Opus / Fable)."
         }
       }
     },
@@ -566,6 +550,7 @@
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/vscode": "~1.90.0",
+    "@vscode/codicons": "^0.0.46-24",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.0",
     "esbuild": "^0.28.2",

@@ -2,15 +2,14 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as readline from 'readline';
-import type { UsageState } from '../shared/types';
+import type { PlanLimit, UsageState } from '../shared/types';
 
 /**
- * Token usage across every Claude Code project on this machine, read from the local transcripts
- * (~/.claude/projects/**\/*.jsonl). Nothing leaves the machine and no credentials are touched.
- *
- * Counted tokens = input + output + cache writes (cache reads are excluded: they are cheap and would
- * dwarf everything else). The "session" is Claude's 5-hour window: it starts with the first message
- * after the previous window ended.
+ * Claude usage.
+ *  - Plan limits (session / weekly / per-model %): Claude Code caches the /usage response in
+ *    ~/.claude.json (cachedUsageUtilization). We read only that entry: percentages and reset times.
+ *  - Token counts: read from every project's transcripts (*.jsonl under ~/.claude/projects), locally.
+ *    Counted tokens = input + output + cache writes (cache reads excluded).
  */
 
 const WEEK = 7 * 24 * 3600_000;
@@ -19,13 +18,49 @@ const WINDOW = 5 * 3600_000;
 interface Entry {
   t: number;
   tok: number;
-  premium: boolean;
 }
 
-export interface UsageLimits {
-  session: number;
-  week: number;
-  premium: number;
+function configFile() {
+  const dir = process.env.CLAUDE_CONFIG_DIR;
+  const candidates = [dir && path.join(dir, '.claude.json'), path.join(os.homedir(), '.claude.json')].filter(Boolean) as string[];
+  return candidates.find((f) => fs.existsSync(f));
+}
+
+function limitLabel(l: any): string {
+  if (l.kind === 'session') return 'Session (5hr)';
+  if (l.kind === 'weekly_all') return 'Weekly (7 day)';
+  const model = l.scope?.model?.display_name;
+  if (model) return `Weekly ${model}`;
+  const surface = l.scope?.surface?.display_name ?? l.scope?.surface;
+  if (typeof surface === 'string') return `Weekly ${surface}`;
+  return String(l.kind ?? 'Limit').replace(/_/g, ' ');
+}
+
+/** The plan limits Claude Code last fetched for /usage, or undefined. */
+export function readPlan(): UsageState['plan'] {
+  const f = configFile();
+  if (!f) return undefined;
+  try {
+    const c = JSON.parse(fs.readFileSync(f, 'utf8'))?.cachedUsageUtilization;
+    const u = c?.utilization;
+    if (!u) return undefined;
+    let limits: PlanLimit[] = [];
+    if (Array.isArray(u.limits)) {
+      limits = u.limits
+        .filter((l: any) => typeof l?.percent === 'number')
+        .map((l: any) => ({ label: limitLabel(l), percent: l.percent, resetsAt: l.resets_at ? Date.parse(l.resets_at) || undefined : undefined, severity: l.severity }));
+    } else {
+      // older shape: five_hour / seven_day / seven_day_<model>
+      for (const [k, v] of Object.entries<any>(u)) {
+        if (!v || typeof v.utilization !== 'number' || !/^(five_hour|seven_day)/.test(k)) continue;
+        const label = k === 'five_hour' ? 'Session (5hr)' : k === 'seven_day' ? 'Weekly (7 day)' : `Weekly ${k.replace('seven_day_', '').replace(/^\w/, (x) => x.toUpperCase())}`;
+        limits.push({ label, percent: v.utilization, resetsAt: v.resets_at ? Date.parse(v.resets_at) || undefined : undefined });
+      }
+    }
+    return limits.length ? { limits, fetchedAt: Number(c.fetchedAtMs) || 0 } : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export class UsageScanner {
@@ -34,7 +69,6 @@ export class UsageScanner {
   private seen = new Set<string>();
   private entries: Entry[] = [];
   private busy = false;
-  private premiumSeen = new Set<string>();
 
   async scan(): Promise<boolean> {
     if (this.busy) return false;
@@ -113,13 +147,10 @@ export class UsageScanner {
     if (Number.isNaN(t) || t < Date.now() - WEEK) return;
     const tok = (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_creation_input_tokens || 0);
     if (!tok) return;
-    const model = String(m.model || '').toLowerCase();
-    const premium = /opus|fable/.test(model);
-    if (premium) this.premiumSeen.add(model.includes('fable') ? 'Fable' : 'Opus');
-    this.entries.push({ t, tok, premium });
+    this.entries.push({ t, tok });
   }
 
-  snapshot(limits: UsageLimits): UsageState {
+  snapshot(): UsageState {
     const now = Date.now();
     const list = this.entries.filter((e) => e.t >= now - WEEK).sort((a, b) => a.t - b.t);
     // current 5-hour window
@@ -135,13 +166,11 @@ export class UsageScanner {
       if (d >= 0 && d < 7) daily[d] += e.tok;
     }
     return {
+      plan: readPlan(),
       available: list.length > 0,
       session,
       sessionResetsAt: inWindow ? winStart + WINDOW : undefined,
       week: list.reduce((a, e) => a + e.tok, 0),
-      premiumWeek: list.filter((e) => e.premium).reduce((a, e) => a + e.tok, 0),
-      premiumLabel: [...this.premiumSeen].sort().reverse().join('/') || 'Opus',
-      limits,
       daily,
       messages: list.length,
     };

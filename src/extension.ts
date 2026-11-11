@@ -6,7 +6,7 @@ import type { DeployTarget, FileActivity, InboxAction, InboxItem, MissionState, 
 import { Inbox } from './inbox';
 import { CONFIG_FILE, DeployConfig, loadConfig, MCConfig, patchConfigFile, readConfigFile } from './config';
 import { errMsg, git, IGNORED_DIR, isInside, run as run_ } from './util';
-import { changedFiles, getBranch, getRemote, getTopLevel, isRepo, Remote, worktrees } from './workspace/gitLocal';
+import { changedFiles, getBranch, getRemote, getTopLevel, isRepo, localInfo, Remote, worktrees } from './workspace/gitLocal';
 import { FileActivityTracker } from './workspace/activity';
 import { ArchGraph, buildArchitecture } from './workspace/architecture';
 import { ClaudeWatcher } from './agents/claude';
@@ -17,7 +17,7 @@ import { githubActions, githubPRs, githubToken } from './providers/github';
 import { gitlabMRs, gitlabPipelines, gitlabValidate } from './providers/gitlab';
 import { TOKEN_PROVIDERS } from './providers/deploy';
 import { DashboardPanel, SideViewProvider } from './ui/webviews';
-import { THEMES, resolveTheme } from './themes';
+import { NATIVE, THEMES, resolveTheme } from './themes';
 
 const SECRET = (id: string) => `agent36.token.${id}`;
 
@@ -174,7 +174,6 @@ class Controller implements vscode.Disposable {
     this.disposables.push(
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('agent36')) this.reloadConfig();
-        if (e.affectsConfiguration('agent36.usage')) void this.refreshUsage();
         if (e.affectsConfiguration('agent36.theme') || e.affectsConfiguration('workbench.colorTheme')) {
           this.state.theme = resolveTheme();
           this.fire();
@@ -198,7 +197,7 @@ class Controller implements vscode.Disposable {
     this.every(2000, () => this.claude.poll());
     this.every(1000, () => this.hookFeed.poll());
     this.every(10000, () => this.refreshLocal());
-    this.every(60000, () => this.refreshUsage());
+    this.every(30000, () => this.refreshUsage());
     this.every(15000, () => {
       this.checkBreakReminder();
       this.fire(); // keeps relative times / statuses fresh
@@ -258,10 +257,8 @@ class Controller implements vscode.Disposable {
 
   private async refreshUsage() {
     const changed = await this.usage.scan();
-    const c = vscode.workspace.getConfiguration('agent36.usage');
-    const limits = { session: c.get<number>('sessionTokens', 10_000_000), week: c.get<number>('weeklyTokens', 150_000_000), premium: c.get<number>('weeklyPremiumTokens', 100_000_000) };
     const prev = this.state.usage;
-    const next = this.usage.snapshot(limits);
+    const next = this.usage.snapshot();
     if (changed || !prev || JSON.stringify(prev) !== JSON.stringify(next)) {
       this.state.usage = next;
       this.fire();
@@ -299,12 +296,14 @@ class Controller implements vscode.Disposable {
       this.mergeFiles();
       return;
     }
-    const [branch, files, wts, remote] = await Promise.all([
+    const [branch, files, wts, remote, info] = await Promise.all([
       getBranch(this.root),
       changedFiles(this.root).catch(() => []),
       Date.now() - this.wtAt > 60_000 ? worktrees(this.root).catch(() => undefined) : Promise.resolve(undefined),
       this.remote ? Promise.resolve(this.remote) : getRemote(this.root),
+      localInfo(this.root).catch(() => undefined),
     ]);
+    if (info) Object.assign(this.state.git, info);
     this.remote = remote;
     this.state.git.branch = branch;
     this.gitFiles = files;
@@ -749,7 +748,7 @@ class Controller implements vscode.Disposable {
       ['breadcrumbs.enabled', false],
       ['workbench.startupEditor', 'none'],
     ];
-    if (vscode.workspace.getConfiguration('agent36').get('agentMode.applyTheme', true)) keys.push(['workbench.colorTheme', THEMES.find((t) => t.id === this.state.theme)?.vscodeTheme ?? 'Agent36 Neon']);
+    if (vscode.workspace.getConfiguration('agent36').get('agentMode.applyTheme', false)) keys.push(['workbench.colorTheme', THEMES.find((t) => t.id === this.state.theme)?.vscodeTheme ?? 'Agent36 Neon']);
     const run = (cmd: string, ...args: unknown[]) => vscode.commands.executeCommand(cmd, ...args).then(undefined, (e) => this.log(`${cmd}: ${errMsg(e)}`));
     try {
       if (on) {
@@ -936,6 +935,7 @@ class Controller implements vscode.Disposable {
     const pick = await vscode.window.showQuickPick(
       [
         { label: '$(sync) Auto', description: 'Follow your VS Code theme (light → Daylight, dark → Neon)', id: 'auto' },
+        { label: '$(color-mode) Match VS Code', description: 'Use your current color theme, fonts and icons (default)', id: NATIVE },
         ...THEMES.map((t) => ({ label: `$(symbol-color) ${t.name}`, description: t.description, id: t.id })),
       ].map((x) => ({ ...x, picked: x.id === current, detail: x.id === current ? 'current' : undefined })),
       { title: 'Mission Control theme', placeHolder: 'Pick a look — the matching VS Code color theme can be applied too' },

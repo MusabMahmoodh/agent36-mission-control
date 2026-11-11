@@ -14,6 +14,7 @@ function nonce() {
 export function getHtml(webview: vscode.Webview, extUri: vscode.Uri, mode: ViewMode, theme: string): string {
   const js = webview.asWebviewUri(vscode.Uri.joinPath(extUri, 'dist', 'webview.js'));
   const css = webview.asWebviewUri(vscode.Uri.joinPath(extUri, 'dist', 'webview.css'));
+  const icons = webview.asWebviewUri(vscode.Uri.joinPath(extUri, 'dist', 'codicon.css'));
   const n = nonce();
   return `<!DOCTYPE html>
 <html lang="en">
@@ -21,6 +22,7 @@ export function getHtml(webview: vscode.Webview, extUri: vscode.Uri, mode: ViewM
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; script-src 'nonce-${n}';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="${icons}" rel="stylesheet">
 <link href="${css}" rel="stylesheet">
 <title>Mission Control</title>
 </head>

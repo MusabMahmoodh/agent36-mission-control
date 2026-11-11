@@ -63,7 +63,7 @@ Every failure arrives with a **ready-to-run prompt** containing the PR, branch, 
 <td valign="top">
 
 ### ⬡ Live agent activity
-Every Claude Code session in the workspace, live: **WORKING · NEEDS YOU · IDLE**, the last prompt, every tool call, the files it edited, model and branch. Your agents stand on the dashboard as little robots that type, wave when they need you and doze when idle, with a bubble showing the file they're in. Pick one to see it **live**: the file being edited, the command running, its own **plan with progress** (from TodoWrite) and its tool calls per minute. It needs no setup because it reads Claude Code's own session logs. Optional hooks add instant "needs you" alerts.
+Every Claude Code session in the workspace, live: **WORKING · NEEDS YOU · IDLE**, the last prompt, every tool call, the files it edited, model and branch. Your agents stand on the dashboard as little robots that type, wave when they need you and doze when idle, with toasts showing what each one is doing right now. Pick one to see it **live**: the file being edited, the command running, its own **plan with progress** (from TodoWrite) and its tool calls per minute. It needs no setup because it reads Claude Code's own session logs. Optional hooks add instant "needs you" alerts.
 
 Launch buttons cover **Copilot, Codex, Cline, Roo, Continue, Gemini, Amazon Q** and more. Parallel **git worktrees** are drawn as a branch tree.
 
@@ -73,8 +73,8 @@ Launch buttons cover **Copilot, Codex, Cline, Roo, Continue, Gemini, Amazon Q** 
 
 <p align="center"><img src="docs/assets/agents-live.gif" width="100%" alt="Agents at work: robots, live activity and the selected agent's plan" /></p>
 
-### ◔ Usage, todo and the three-column deck
-The dashboard is a three-column deck: **sessions, PRs, deployments, notifications and a todo list** on the left, **the agents at work, KPIs, activity and the file tree** in the middle, **the selected agent and your usage** on the right. **Usage** shows Claude Code tokens for the current **5-hour window**, the **week**, and **Opus/Fable**, plus a 7-day chart, read from local transcripts across all your projects. Hand any todo to an agent with one click.
+### ◔ Looks like VS Code, organized like a cockpit
+The dashboard follows **your VS Code color theme, fonts and icons**. It has three columns: **workflow** on the left (Git with ahead/behind, changes and recent commits; pull requests; deployments; notifications; todo), **your agents** in the middle (robots, KPIs, the command bar and **Claude usage**, the same session / weekly / per-model limits as `/usage`), and **agent work and files** on the right (the selected agent live, and the file tree). The 🔔 opens a notifications dropdown.
 
 ### ⌬ Your codebase, alive
 
@@ -107,8 +107,8 @@ Clutter is hidden and the matching color theme is applied. Press it again to res
 ### ⎇ PRs & CI · ▲ Deployments
 GitHub or GitLab (including self-hosted) pull requests show CI status, reviews, an **AGENT** badge on bot-authored PRs, and filters. Deployments from **Vercel, Netlify, Render, GitHub Actions and GitLab CI** highlight production and link to the live URL and logs.
 
-### 🎨 Five themes
-**Neon · Aurora · Ember · Matrix · Daylight**. Each one themes the dashboard *and* ships a matching full VS Code color theme. Switch with the swatches in the header.
+### 🎨 Your theme, or one of ours
+By default Mission Control matches your VS Code color theme. Prefer something louder? **Neon · Aurora · Ember · Matrix · Daylight** each theme the dashboard *and* ship a matching full VS Code color theme. Switch with the swatches in the header.
 
 <img src="docs/assets/themes.png" alt="Themes: Neon, Aurora, Ember, Matrix, Daylight" width="100%" />
 
@@ -151,7 +151,7 @@ Reload VS Code. Mission Control opens on startup, and the **Get started** checkl
 - **No telemetry, no backend.** Everything runs inside your editor.
 - API tokens live in VS Code **SecretStorage**, never in files.
 - Live agent alerts are written to a local file (`~/.claude/agent36-events.jsonl`). **No ports are opened.**
-- Usage is computed from Claude Code's local transcripts. No credentials are read and nothing is uploaded.
+- Claude usage comes from Claude Code's own cache of `/usage` (`~/.claude.json`, percentages and reset times only) and token counts from its local transcripts. No credentials are read and nothing is uploaded.
 - The only network calls go to the providers you connect (GitHub, GitLab, Vercel, Netlify, Render).
 
 ## 🧭 How it works

@@ -1,14 +1,16 @@
 import * as esbuild from 'esbuild';
-import { mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
 
 mkdirSync('dist', { recursive: true });
+// VS Code's own icon font, so the dashboard uses the same icons as the rest of the editor
+for (const f of ['codicon.css', 'codicon.ttf']) copyFileSync(`node_modules/@vscode/codicons/dist/${f}`, `dist/${f}`);
 const copyCss = {
   name: 'copy-css',
   setup(build) {
-    build.onEnd(() => writeFileSync('dist/webview.css', ['webview/style.css', 'webview/deck.css'].map((f) => readFileSync(f, 'utf8')).join('\n')));
+    build.onEnd(() => writeFileSync('dist/webview.css', ['webview/style.css', 'webview/deck.css', 'webview/native.css'].map((f) => readFileSync(f, 'utf8')).join('\n')));
   },
 };
 

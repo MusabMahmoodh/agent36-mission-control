@@ -3,10 +3,11 @@ import { MODE, THEMES, ago, cmd, dot, esc, invalidate, invalidateAll, post, save
 import { renderAgents } from './widgets/agents';
 import { renderCode } from './widgets/code';
 import { renderDeploys, renderPRs } from './widgets/delivery';
-import { renderInbox, renderNotifCenter } from './widgets/inbox';
+import { renderInbox, renderNotifCenter, renderNotifPop } from './widgets/inbox';
 import { onDirListing } from './widgets/files';
 import { breakPopover, syncBreak } from './breakfx';
 import { deckShell, renderDeck, tickClocks } from './widgets/deck';
+import { syncNative } from './native';
 
 const app = document.getElementById('app')!;
 let S: MissionState | undefined;
@@ -29,14 +30,14 @@ const SHORTCUTS: [string, string][] = [
 
 // ─────────────────────────────────────────── shell
 const CODE_CARD = `<section class="card w-code" id="w-code">
-  <div class="card-head"><span class="ico">⌬</span><h2>Codebase</h2><div class="head-extra" id="h-code"></div></div>
+  <div class="card-head"><span class="ico"><i class="codicon codicon-list-tree"></i></span><h2>Codebase</h2><div class="head-extra" id="h-code"></div></div>
   <div class="code-tools"><input id="code-q" placeholder="⌕ Filter folders & files…" value="${esc(ui.q)}" /><div class="tsum" id="s-code"></div></div>
   <div class="card-body" id="b-code"></div>
 </section>`;
 
 function cmdbar() {
   return `<form class="cmdbar" id="cmdbar" autocomplete="off">
-      <span class="cb-spark">✦</span>
+      <span class="cb-spark"><i class="codicon codicon-sparkle"></i></span>
       <input id="cb-input" placeholder="${MODE === 'compact' ? 'Ask an agent…' : 'Describe a task — an agent takes it from here…   ( / to focus )'}" />
       <select id="cb-mode" title="Where the agent runs">
         <option value="tab">Claude tab</option><option value="terminal">Terminal</option><option value="worktree">Worktree</option>
@@ -59,6 +60,7 @@ function shell() {
       <div class="hud-actions" id="actions"></div>
     </header>
     ${deckShell(CODE_CARD)}
+    <div class="npop hidden" id="npop"><div class="npop-head" id="npop-head"></div><div id="npop-filters"></div><div class="npop-list" id="npop-list"></div></div>
     ${breakPopover()}
     <footer class="foot" id="foot"></footer>
     <div class="help hidden" id="help">
@@ -126,17 +128,17 @@ function renderHeader(s: MissionState) {
   setHtml(
     'actions',
     [
-      cmd('<span>＋</span> Agent', 'agent36.newAgent', [], 'primary', 'Launch an agent (Ctrl+Alt+N)'),
-      MODE === 'full' ? cmd(s.agentMode ? '◧ Agent Mode: ON' : '◧ Agent Mode', 'agent36.toggleAgentMode', [], s.agentMode ? 'on' : '', 'Dashboard · agent · terminal layout (Ctrl+Alt+A)') : '',
-      MODE === 'compact' ? cmd('⤢', 'agent36.openDashboard', [], 'icon', 'Open full dashboard') : '',
+      cmd('<i class="codicon codicon-add"></i> Agent', 'agent36.newAgent', [], 'primary', 'Launch an agent (Ctrl+Alt+N)'),
+      MODE === 'full' ? cmd(s.agentMode ? '<i class="codicon codicon-layout"></i> Agent Mode: On' : '<i class="codicon codicon-layout"></i> Agent Mode', 'agent36.toggleAgentMode', [], s.agentMode ? 'on' : '', 'Dashboard · agent · terminal layout (Ctrl+Alt+A)') : '',
+      MODE === 'compact' ? cmd('<i class="codicon codicon-screen-full"></i>', 'agent36.openDashboard', [], 'icon', 'Open full dashboard') : '',
       MODE === 'full'
-        ? `<button class="btn icon bell" data-open-notifs="1" title="Notifications">🔔${unread ? `<b class="bubble">${unread}</b>` : ''}</button>`
-        : cmd(`🔔${unread ? `<b class="bubble">${unread}</b>` : ''}`, 'agent36.openNotifications', [], 'icon bell', 'Notifications (Ctrl+Alt+I)'),
+        ? `<button class="btn icon bell" data-notif-pop="1" title="Notifications">${unread ? '<i class="codicon codicon-bell-dot"></i>' : '<i class="codicon codicon-bell"></i>'}${unread ? `<b class="bubble">${unread}</b>` : ''}</button>`
+        : cmd(`${unread ? '<i class="codicon codicon-bell-dot"></i>' : '<i class="codicon codicon-bell"></i>'}${unread ? `<b class="bubble">${unread}</b>` : ''}`, 'agent36.openNotifications', [], 'icon bell', 'Notifications (Ctrl+Alt+I)'),
       MODE === 'full' ? `<span class="swatches" title="Theme">${THEMES.map(([id, name]) => `<a class="sw sw-${id} ${s.theme === id ? 'on' : ''}" data-theme-set="${id}" title="${name}"></a>`).join('')}</span>` : '',
-      MODE === 'full' ? `<button class="btn brk-btn" data-brk-open="1" title="Take a break (B)${s.nextBreakIn ? ` — next one suggested in ${s.nextBreakIn} min` : ''}">☕ Break${s.nextBreakIn ? `<small>${s.nextBreakIn}m</small>` : ''}</button>` : cmd('☕', 'agent36.takeBreak', [], 'icon', 'Take a break'),
-      cmd('↻', 'agent36.refresh', [], 'icon', 'Refresh everything'),
-      MODE === 'full' ? `<button class="btn icon" data-help="1" title="Keyboard shortcuts (?)">?</button>` : '',
-      cmd('⚙', 'agent36.openConfig', [], 'icon', 'Workspace config (.mission-control.json)'),
+      MODE === 'full' ? `<button class="btn brk-btn" data-brk-open="1" title="Take a break (B)${s.nextBreakIn ? ` — next one suggested in ${s.nextBreakIn} min` : ''}"><i class="codicon codicon-coffee"></i> Break${s.nextBreakIn ? `<small>${s.nextBreakIn}m</small>` : ''}</button>` : cmd('<i class="codicon codicon-coffee"></i>', 'agent36.takeBreak', [], 'icon', 'Take a break'),
+      cmd('<i class="codicon codicon-refresh"></i>', 'agent36.refresh', [], 'icon', 'Refresh everything'),
+      MODE === 'full' ? `<button class="btn icon" data-help="1" title="Keyboard shortcuts (?)"><i class="codicon codicon-question"></i></button>` : '',
+      cmd('<i class="codicon codicon-gear"></i>', 'agent36.openConfig', [], 'icon', 'Workspace config (.mission-control.json)'),
     ].join(''),
   );
 
@@ -169,7 +171,8 @@ function renderHeader(s: MissionState) {
 // ─────────────────────────────────────────── render loop
 function render() {
   if (!S) return;
-  document.body.dataset.theme = S.theme || 'neon';
+  document.body.dataset.theme = S.theme || 'vscode';
+  syncNative(document.body.dataset.theme === 'vscode');
   if (MODE === 'notifications') {
     renderNotifCenter(S);
     syncBreak(S);
@@ -190,6 +193,7 @@ function render() {
     renderHeader(S);
     renderDeck(S);
     renderCode(S);
+    if (!document.getElementById('npop')?.classList.contains('hidden')) renderNotifPop(S);
   } else {
     ensureWidgets(S.layout);
     renderHeader(S);
@@ -231,8 +235,11 @@ const toggleHelp = (show?: boolean) => document.getElementById('help')?.classLis
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement | SVGElement>(
-    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll]',
+    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop]',
   );
+  // clicks outside the notifications dropdown close it
+  const pop = document.getElementById('npop');
+  if (pop && !pop.classList.contains('hidden') && !(e.target as Element).closest('#npop,[data-notif-pop]')) pop.classList.add('hidden');
   if (!el) {
     if ((e.target as Element).id === 'help') toggleHelp(false);
     return;
@@ -250,6 +257,14 @@ document.addEventListener('click', (e) => {
   else if (d.themeSet) post({ type: 'setTheme', theme: d.themeSet });
   else if (d.snooze !== undefined) post({ type: 'snooze', minutes: Number(d.snooze) });
   else if (d.openDash) post({ type: 'openDashboard' });
+  else if (d.notifPop) {
+    const p = document.getElementById('npop');
+    if (p) {
+      const show = p.classList.contains('hidden');
+      p.classList.toggle('hidden', !show);
+      if (show && S) renderNotifPop(S);
+    }
+  }
   else if (d.openNotifs) {
     const rail = document.getElementById('rail');
     if (MODE === 'full' && rail) {
@@ -274,7 +289,10 @@ document.addEventListener('click', (e) => {
     else if (d.toggle !== undefined) ui.open[d.toggle] = d.open !== '1';
     else if (d.view) ui.view = d.view as typeof ui.view;
     else if (d.tfilter) ui.tfilter = d.tfilter as typeof ui.tfilter;
-    else if (d.ifilter) ui.ifilter = d.ifilter;
+    else if (d.ifilter) {
+      ui.ifilter = d.ifilter;
+      invalidate('npop-list', 'npop-filters');
+    }
     else if (d.setupHide) ui.setupHidden = true;
     else if (d.expand) ui.expanded[d.expand] = !ui.expanded[d.expand];
     else if (d.fopen !== undefined) ui.fopen[d.fopen] = d.open !== '1';
@@ -330,6 +348,7 @@ document.addEventListener('keydown', (e) => {
   const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement;
   if (e.key === 'Escape') {
     toggleHelp(false);
+    document.getElementById('npop')?.classList.add('hidden');
     (document.activeElement as HTMLElement | null)?.blur();
   } else if (!typing && e.key === '/' && input) {
     e.preventDefault();
