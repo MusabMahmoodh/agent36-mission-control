@@ -129,7 +129,12 @@ export class FileMetrics {
     const map = new Map<string, Churn>();
     let total = 0;
     let agent = 0;
-    for (const rec of out.split('\x1e').slice(1)) {
+    const recs = out.split('\x1e');
+    out = '';
+    for (let r = 1; r < recs.length; r++) {
+      // yield every few commits so a big history never blocks the extension host
+      if (r % 40 === 0) await new Promise((res) => setImmediate(res));
+      const rec = recs[r];
       const [head, stats = ''] = rec.split('\x1d');
       const [an = '', ae = '', at = '0', body = ''] = head.split('\x1f');
       const byAgent = AGENT_RE.test(an) || AGENT_RE.test(ae) || AGENT_RE.test(body); // body = Co-authored-by trailers

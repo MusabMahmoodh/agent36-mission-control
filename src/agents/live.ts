@@ -21,6 +21,8 @@ export interface LiveProc {
 
 const dir = () => path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'sessions');
 const MAX_AGE = 14 * 24 * 3600_000;
+// parsed session files by path, re-read only when they change (this runs every 2 s)
+const parsed = new Map<string, { mtime: number; j: any }>();
 
 function alive(pid: number): boolean {
   try {
@@ -52,8 +54,11 @@ export function liveProcesses(roots: string[]): LiveProc[] {
   for (const f of files) {
     const full = path.join(dir(), f);
     try {
-      if (now - fs.statSync(full).mtimeMs > MAX_AGE) continue;
-      const j = JSON.parse(fs.readFileSync(full, 'utf8'));
+      const mtime = fs.statSync(full).mtimeMs;
+      if (now - mtime > MAX_AGE) continue;
+      let entry = parsed.get(full);
+      if (!entry || entry.mtime !== mtime) parsed.set(full, (entry = { mtime, j: JSON.parse(fs.readFileSync(full, 'utf8')) }));
+      const j = entry.j;
       if (!j?.sessionId || !j.cwd || !Number.isInteger(j.pid)) continue;
       if (!roots.some((r) => within(j.cwd, r))) continue;
       if (!alive(j.pid)) continue;

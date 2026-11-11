@@ -161,7 +161,21 @@ function renderList(s: MissionState, root: TN): string {
 // ════════════════════════════════════════ DEPS — module dependency graph
 // ════════════════════════════════════════ widget
 let s0: MissionState | undefined;
+let lastSig = '';
+/** Forget the memo (a folder listing or report arrived, or the user changed the view). */
+export function invalidateCode() {
+  lastSig = '';
+}
+
 export function renderCode(s: MissionState) {
+  // the tree can be thousands of rows: rebuild only when its inputs change (or every 20 s for relative times)
+  const sig = [s.files, s.arch.builtAt, s.arch.linesAt, s.arch.building, s.arch.fileCount, ui.view, ui.q, ui.fopen, ui.open, ui.tfilter, Math.floor(Date.now() / 20000)];
+  const json = JSON.stringify(sig);
+  if (json === lastSig && document.getElementById('b-code')?.childElementCount) {
+    s0 = s;
+    return;
+  }
+  lastSig = json;
   s0 = s;
   const compact = MODE === 'compact';
   const root = buildTree(s);
@@ -185,6 +199,7 @@ export function renderCode(s: MissionState) {
   if (view === 'files') {
     setHtml('b-code', renderFiles(s, root, () => {
       invalidate('b-code');
+      lastSig = '';
       renderCode(s0 ?? s);
     }));
     return;

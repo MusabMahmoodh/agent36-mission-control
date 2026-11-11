@@ -1,7 +1,7 @@
 import type { MissionState } from '../src/shared/types';
 import { MODE, THEMES, ago, cmd, dot, esc, invalidate, invalidateAll, post, saveUi, setHtml, ui } from './core';
 import { renderAgents } from './widgets/agents';
-import { renderCode } from './widgets/code';
+import { invalidateCode, renderCode } from './widgets/code';
 import { renderDeploys, renderPRs } from './widgets/delivery';
 import { renderInbox, renderNotifCenter, renderNotifPop } from './widgets/inbox';
 import { onDirListing } from './widgets/files';
@@ -230,11 +230,13 @@ window.addEventListener('message', (e) => {
   } else if (m?.type === 'insights' || m?.type === 'disk') {
     onInsights(m, () => {
       invalidate('b-code');
+      invalidateCode();
       if (S) renderCode(S);
     });
   } else if (m?.type === 'dir') {
     onDirListing(m, () => {
       invalidate('b-code');
+      invalidateCode();
       if (S) renderCode(S);
     });
   } else if (m?.type === 'patch') {
