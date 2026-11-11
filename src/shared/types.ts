@@ -311,6 +311,11 @@ export interface SystemState {
   load?: number[];
   uptime: number;
   disk?: { free: number; total: number };
+  /**
+   * WSL: the Linux disk is a virtual disk file on a Windows drive. Its "free" is the virtual maximum;
+   * the real limit is the Windows drive's free space.
+   */
+  hostDisk?: { drive: string; free: number; total: number; vhdxBytes?: number; vhdxPath?: string };
   procs: { pid: number; name: string; memMB: number; cpu: number; upSecs: number; session?: string }[];
   extMB: number;
 }

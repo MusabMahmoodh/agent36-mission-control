@@ -800,6 +800,26 @@ function upFor(secs: number) {
   return `${Math.max(1, Math.floor(secs / 60))}m`;
 }
 
+/**
+ * WSL: "/" is a virtual disk that reports up to 1 TB free, but its file lives on a Windows drive and
+ * can only grow into that drive's free space. Show the drive (the real limit), with the disk file as context.
+ */
+function hostDiskRow(y: NonNullable<MissionState['system']>) {
+  const h = y.hostDisk!;
+  const pct = Math.round((1 - h.free / h.total) * 100);
+  const low = h.free < 10 * 1073741824 || pct >= 95;
+  const used = y.disk ? y.disk.total - y.disk.free : 0;
+  const slack = h.vhdxBytes ? h.vhdxBytes - used : 0;
+  const tip = `WSL keeps Linux in a virtual disk file${h.vhdxPath ? ` (${h.vhdxPath})` : ''} on Windows ${h.drive}:. Linux reports that disk's virtual maximum as free space; the real limit is ${h.drive}:.`;
+  return `<div class="sysm ${low ? 'bad' : pct >= 90 ? 'warn' : ''}" title="${esc(tip)}">
+    <div class="sysm-h"><span>Disk · Windows ${h.drive}:</span><b>${gb(h.free)} free</b></div>
+    <div class="sysm-b"><span class="ubar"><i style="width:${pct}%"></i></span><span class="sysm-s dim">of ${gb(h.total)}</span></div>
+    <div class="sys-sub">${low ? `<b class="bad"><i class="codicon codicon-warning"></i> Almost full: WSL can't grow its disk.</b> ` : ''}Linux uses ${gb(used)}${
+      h.vhdxBytes ? `; its disk file is ${gb(h.vhdxBytes)}${slack > 20 * 1073741824 ? ` (${gb(slack)} reclaimable by compacting it)` : ''}` : ''
+    }.</div>
+  </div>`;
+}
+
 function renderSystem(s: MissionState) {
   const y = s.system;
   setHtml('h-d-sys', y ? `<span class="count" title="${esc(y.host)}">${esc(y.platform)} · ${y.cores} cores</span>` : '');
@@ -816,7 +836,7 @@ function renderSystem(s: MissionState) {
     'b-d-sys',
     `${meter('CPU', y.cpu, `${y.cpu}%`, y.cpuHist, 'cpu')}
     ${meter('Memory', y.memPct, `${gb(y.memUsed)} / ${gb(y.memTotal)}`, y.memHist, 'mem')}
-    ${y.disk ? `<div class="sysm ${tone(diskPct)}"><div class="sysm-h"><span>Disk</span><b>${gb(y.disk.free)} free</b></div><div class="sysm-b"><span class="ubar"><i style="width:${diskPct}%"></i></span><span class="sysm-s dim">of ${gb(y.disk.total)}</span></div></div>` : ''}
+    ${y.hostDisk ? hostDiskRow(y) : y.disk ? `<div class="sysm ${tone(diskPct)}"><div class="sysm-h"><span>Disk</span><b>${gb(y.disk.free)} free</b></div><div class="sysm-b"><span class="ubar"><i style="width:${diskPct}%"></i></span><span class="sysm-s dim">of ${gb(y.disk.total)}</span></div></div>` : ''}
     <div class="sys-meta">${y.load ? `<span title="load average 1 / 5 / 15 min">load ${y.load.join(' · ')}</span>` : ''}<span>up ${upFor(y.uptime)}</span><span title="this extension's memory">ext ${y.extMB} MB</span></div>
     ${
       y.procs.length

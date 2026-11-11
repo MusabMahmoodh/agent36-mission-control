@@ -12,7 +12,27 @@ import type { SystemState } from '../shared/types';
 const HIST = 40;
 const AGENT_PROC = /(^|\/)(claude|codex|gemini|aider|opencode|goose|amp|cursor-agent|copilot)(\s|$)|@anthropic-ai\/claude-code|claude-code\/cli|openai\/codex/i;
 
+const isWsl = () => process.platform === 'linux' && (!!process.env.WSL_DISTRO_NAME || fs.existsSync('/proc/sys/fs/binfmt_misc/WSLInterop'));
+
+/** Where this WSL distro's virtual disk (ext4.vhdx) lives on Windows, asked once through interop. */
+function findVhdx(): Promise<string | undefined> {
+  const distro = process.env.WSL_DISTRO_NAME;
+  if (!distro) return Promise.resolve(undefined);
+  const ps =
+    "Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss' | ForEach-Object { $p = Get-ItemProperty $_.PSPath; " +
+    `if ($p.DistributionName -eq '${distro.replace(/'/g, "''")}') { $p.BasePath } }`;
+  return new Promise((resolve) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 15000 }, (err, out) => {
+      const base = String(out ?? '').trim().split(/\r?\n/)[0]?.trim().replace(/^\\\\\?\\/, '');
+      resolve(err || !base ? undefined : `${base}\\ext4.vhdx`);
+    });
+  });
+}
+/** D:\WSL\Ubuntu\ext4.vhdx → /mnt/d/WSL/Ubuntu/ext4.vhdx */
+const winToWsl = (p: string) => p.replace(/^([A-Za-z]):\\/, (_m, d: string) => `/mnt/${d.toLowerCase()}/`).replace(/\\/g, '/');
+
 export class SystemMonitor {
+  private vhdx?: Promise<string | undefined>;
   private prev = os.cpus();
   private cpuHist: number[] = [];
   private memHist: number[] = [];
@@ -79,7 +99,27 @@ export class SystemMonitor {
     } catch {
       /* statfs unsupported */
     }
+    // In WSL "/" is a virtual disk (up to 1 TB); the real space is the Windows drive holding its file.
+    let hostDisk: SystemState['hostDisk'];
+    if (isWsl()) {
+      this.vhdx ??= findVhdx();
+      const win = await this.vhdx;
+      const drive = (win?.match(/^([A-Za-z]):/)?.[1] ?? 'c').toLowerCase();
+      try {
+        const st = (fs as any).statfsSync?.(`/mnt/${drive}`);
+        let vhdxBytes: number | undefined;
+        try {
+          if (win) vhdxBytes = fs.statSync(winToWsl(win)).size;
+        } catch {
+          /* not reachable from Linux */
+        }
+        if (st) hostDisk = { drive: drive.toUpperCase(), free: st.bavail * st.bsize, total: st.blocks * st.bsize, vhdxBytes, vhdxPath: win };
+      } catch {
+        /* drive not mounted */
+      }
+    }
     return {
+      hostDisk,
       host: os.hostname(),
       platform: `${process.platform === 'linux' && fs.existsSync('/proc/sys/fs/binfmt_misc/WSLInterop') ? 'WSL' : os.type()} · ${os.arch()}`,
       cores: os.cpus().length,

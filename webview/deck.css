@@ -596,3 +596,6 @@ body[data-theme='vscode'] .sess-q { background: var(--vscode-input-background); 
 .tool-row .tool-acts { grid-column: 1 / -1; justify-content: flex-start; padding-left: 26px; }
 .dpop { max-width: calc(100vw - 24px); }
 .dpop-body { overflow-x: hidden; }
+.sys-sub { font-size: 11px; color: var(--dim); line-height: 1.4; }
+.sys-sub .bad { color: var(--red); }
+.sys-sub .codicon { font-size: 12px; vertical-align: -2px; }
