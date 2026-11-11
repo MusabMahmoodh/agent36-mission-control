@@ -473,3 +473,17 @@ body.code-full { overflow: hidden; }
 .cl2 { display: block; white-space: pre; padding-right: 16px; }
 .cl2:hover { background: rgba(var(--a3), 0.06); }
 .cl2 i { display: inline-block; width: 52px; padding-right: 14px; text-align: right; font-style: normal; color: var(--faint); user-select: none; }
+.ced-wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); height: 100%; min-height: 0; }
+.ced-gutter { margin: 0; padding: 8px 12px 8px 10px; overflow: hidden; text-align: right; color: var(--faint); font: 12.5px/1.6 var(--mono); user-select: none; min-width: 48px; border-right: 1px solid var(--line); }
+.ced-ta { margin: 0; padding: 8px 12px; border: 0; outline: 0; resize: none; background: transparent; color: var(--text); font: 12.5px/1.6 var(--mono); white-space: pre; overflow: auto; tab-size: 2; height: 100%; caret-color: var(--cyan); }
+.ced-body { display: flex; flex-direction: column; }
+.ced-body > .ced-wrap { flex: 1; }
+.ced-st { font-size: 11.5px; color: var(--dim); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.ced-st.dirty { color: var(--amber); }
+.ced-st.ok { color: var(--green); }
+.ced-st.bad { color: var(--red); }
+.ced-empty { display: grid; place-content: center; justify-items: center; gap: 8px; height: 100%; color: var(--dim); text-align: center; padding: 20px; }
+.ced-empty .codicon { font-size: 32px; opacity: 0.6; }
+.ced-empty b { color: var(--text); font-size: 14px; }
+.ced-head .btn[disabled] { opacity: 0.45; cursor: default; }
+.code-toggle.has-dirty { color: var(--amber); }

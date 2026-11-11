@@ -318,5 +318,6 @@ export type WebviewMessage =
   | { type: 'openDashboard' }
   | { type: 'listDir'; path?: string; q?: string }
   | { type: 'readFile'; path: string }
+  | { type: 'writeFile'; path: string; text: string; base: string }
   | { type: 'todo'; op: 'add' | 'toggle' | 'remove'; id?: string; text?: string }
   | { type: 'break'; op: 'start' | 'end' | 'extend'; minutes?: number; fx?: string };

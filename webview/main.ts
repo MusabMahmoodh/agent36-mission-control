@@ -8,7 +8,7 @@ import { onDirListing } from './widgets/files';
 import { breakPopover, syncBreak } from './breakfx';
 import { closePop, deckShell, openPop, renderDeck, rotateDeck, setGitView, tickClocks } from './widgets/deck';
 import { syncNative } from './native';
-import { isCodeFull, onFile, openInViewer, renderViewer, setCodeFull } from './codefocus';
+import { isCodeFull, onFile, onSaved, openEditor, openInViewer, renderViewer, saveFile, setCodeFull } from './codefocus';
 
 const app = document.getElementById('app')!;
 let S: MissionState | undefined;
@@ -31,7 +31,7 @@ const SHORTCUTS: [string, string][] = [
 
 // ─────────────────────────────────────────── shell
 const CODE_CARD = `<section class="card w-code" id="w-code">
-  <div class="card-head"><span class="ico"><i class="codicon codicon-list-tree"></i></span><h2>Codebase</h2><div class="head-extra" id="h-code"></div><button class="btn icon code-toggle" id="code-toggle" data-code-toggle="1" title="Expand the codebase"><i class="codicon codicon-screen-full"></i></button></div>
+  <div class="card-head"><span class="ico"><i class="codicon codicon-list-tree"></i></span><h2>Codebase</h2><div class="head-extra" id="h-code"></div><button class="btn xs code-toggle" id="code-toggle" data-code-toggle="1" title="Open the editor: the codebase takes the whole dashboard"><i class="codicon codicon-edit"></i> Editor</button></div>
   <div class="code-tools"><input id="code-q" placeholder="⌕ Filter folders & files…" value="${esc(ui.q)}" /><div class="tsum" id="s-code"></div></div>
   <div class="code-main"><div class="card-body" id="b-code"></div><div class="code-ed" id="code-ed"></div></div>
 </section>`;
@@ -220,6 +220,8 @@ window.addEventListener('message', (e) => {
     (document.getElementById('cb-input') as HTMLInputElement | null)?.focus();
   } else if (m?.type === 'file') {
     onFile(m);
+  } else if (m?.type === 'saved') {
+    onSaved(m);
   } else if (m?.type === 'dir') {
     onDirListing(m, () => {
       invalidate('b-code');
@@ -239,7 +241,7 @@ const toggleHelp = (show?: boolean) => document.getElementById('help')?.classLis
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement | SVGElement>(
-    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-code-toggle],[data-file-open],[data-ced-close]',
+    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-code-toggle],[data-file-open],[data-ced-close],[data-ced-save],[data-ced-reload]',
   );
   // clicks outside a dropdown / popover close it
   const pop = document.getElementById('npop');
@@ -257,9 +259,17 @@ document.addEventListener('click', (e) => {
   else if (d.file && MODE === 'full' && el.closest('#w-code')) openInViewer(d.file); // files in the Codebase card open in the viewer
   else if (d.file) post({ type: 'openFile', path: d.file });
   else if (d.fileOpen) post({ type: 'openFile', path: d.fileOpen });
-  else if (d.codeToggle) setCodeFull(!isCodeFull());
+  else if (d.codeToggle) {
+    if (isCodeFull()) setCodeFull(false);
+    else if (S) openEditor(S);
+  }
+  else if (d.cedSave) saveFile();
+  else if (d.cedReload) {
+    const p = d.cedReload;
+    openInViewer(p);
+  }
   else if (d.cedClose) {
-    setCodeFull(false);
+    setCodeFull(false, true);
     setCodeFull(true); // keep the focus view, drop the file
   }
   else if (d.reveal) post({ type: 'reveal', path: d.reveal });
@@ -379,7 +389,7 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('keydown', (e) => {
   const input = document.getElementById('cb-input') as HTMLInputElement | null;
-  const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement;
+  const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement || document.activeElement instanceof HTMLTextAreaElement;
   if (e.key === 'Escape') {
     toggleHelp(false);
     document.getElementById('npop')?.classList.add('hidden');

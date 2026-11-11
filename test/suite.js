@@ -120,5 +120,22 @@ exports.run = async function () {
   assert.ok(s4.usage && s4.usage.daily.length === 7, 'usage computed');
   console.log('usage:', JSON.stringify({ available: s4.usage.available, session: s4.usage.session, week: s4.usage.week, plan: s4.usage.plan && s4.usage.plan.limits.map((l) => `${l.label} ${l.percent}%`).join(', ') }));
   console.log('spark:', JSON.stringify(s4.agents.sessions.find((x) => x.id === 'test-hook-session-2')?.spark?.slice(-3)));
+  // dashboard round trips: folder listing, editor read / save / conflict
+  const dir = await api.message({ type: 'listDir', path: '' });
+  console.log('listDir root:', dir.dirs.length, 'dirs', dir.files.length, 'files');
+  assert.ok(dir.type === 'dir' && dir.files.includes('package.json'), 'listDir replies');
+  const rel = 'out-test/editor-check.txt';
+  fs.mkdirSync(require('path').join(root, 'out-test'), { recursive: true });
+  fs.writeFileSync(require('path').join(root, rel), 'one' + NL);
+  const f1 = await api.message({ type: 'readFile', path: rel });
+  assert.ok(f1.text === 'one' + NL && f1.hash, 'readFile replies');
+  const sv = await api.message({ type: 'writeFile', path: rel, text: 'two' + NL, base: f1.hash });
+  assert.ok(sv.ok, 'save ok: ' + sv.error);
+  assert.strictEqual(fs.readFileSync(require('path').join(root, rel), 'utf8'), 'two' + NL, 'saved to disk');
+  const stale = await api.message({ type: 'writeFile', path: rel, text: 'three' + NL, base: f1.hash });
+  assert.ok(stale.conflict, 'stale save refused');
+  const outside = await api.message({ type: 'readFile', path: '../../etc/passwd' });
+  assert.ok(outside.error, 'outside the workspace refused');
+  console.log('editor: read/save/conflict/outside OK');
   console.log('ALL INTEGRATION CHECKS PASSED');
 };

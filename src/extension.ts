@@ -19,6 +19,7 @@ import { gitlabMRs, gitlabPipelines, gitlabValidate } from './providers/gitlab';
 import { TOKEN_PROVIDERS } from './providers/deploy';
 import { DashboardPanel, SideViewProvider } from './ui/webviews';
 import { NATIVE, THEMES, resolveTheme } from './themes';
+import { textHash } from './shared/hash';
 
 const SECRET = (id: string) => `agent36.token.${id}`;
 
@@ -27,7 +28,11 @@ export function activate(ctx: vscode.ExtensionContext) {
   ctx.subscriptions.push(c);
   c.start();
   // small API (used by integration tests and other extensions)
-  return { getState: () => c.getState() };
+  return {
+    getState: () => c.getState(),
+    /** Send a dashboard message and wait for its reply (used by the integration tests). */
+    message: (m: WebviewMessage) => new Promise<unknown>((resolve) => c.handle(m, resolve)),
+  };
 }
 
 export function deactivate() {}
@@ -96,6 +101,11 @@ class Controller implements vscode.Disposable {
 
   getState(): MissionState {
     return this.state;
+  }
+
+  /** Same path as a webview message, reply included. */
+  handle(m: WebviewMessage, reply: (x: unknown) => void) {
+    this.onMessage(m, reply);
   }
 
   // ─────────────────────────────────────────── lifecycle
@@ -1001,12 +1011,17 @@ class Controller implements vscode.Disposable {
     this.fileIndex = idx;
   }
 
-  /** File contents for the dashboard's read-only viewer (workspace files only, capped). */
+  /** File contents for the dashboard editor (workspace files only, capped). Prefers the open editor buffer. */
   private readFileForView(rel: string) {
-    const out = { type: 'file', path: rel } as { type: 'file'; path: string; text?: string; lines?: number; truncated?: boolean; error?: string };
+    const out = { type: 'file', path: rel } as { type: 'file'; path: string; text?: string; hash?: string; truncated?: boolean; error?: string };
     if (!this.root) return { ...out, error: 'No workspace' };
     const abs = path.resolve(this.root, rel);
     if (!isInside(this.root, abs)) return { ...out, error: 'Outside the workspace' };
+    const open = vscode.workspace.textDocuments.find((d) => d.uri.scheme === 'file' && path.resolve(d.uri.fsPath) === abs);
+    if (open) {
+      const text = open.getText();
+      return { ...out, text, hash: textHash(text) };
+    }
     try {
       const st = fs.statSync(abs);
       if (!st.isFile()) return { ...out, error: 'Not a file' };
@@ -1020,7 +1035,28 @@ class Controller implements vscode.Disposable {
       }
       if (buf.subarray(0, 8000).includes(0)) return { ...out, error: 'Binary file' };
       const text = buf.toString('utf8');
-      return { ...out, text, lines: text.split('\n').length, truncated: st.size > MAX };
+      return { ...out, text, hash: textHash(text), truncated: st.size > MAX };
+    } catch (err) {
+      return { ...out, error: errMsg(err) };
+    }
+  }
+
+  /** Save from the dashboard editor. Refuses if the file changed since it was loaded (e.g. an agent edited it). */
+  private async writeFileFromView(rel: string, text: string, base: string) {
+    const out = { type: 'saved', path: rel } as { type: 'saved'; path: string; ok?: boolean; conflict?: boolean; text?: string; hash?: string; error?: string };
+    if (!this.root) return { ...out, error: 'No workspace' };
+    const abs = path.resolve(this.root, rel);
+    if (!isInside(this.root, abs)) return { ...out, error: 'Outside the workspace' };
+    try {
+      const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(abs));
+      if (textHash(doc.getText()) !== base) return { ...out, conflict: true, error: 'The file changed since you opened it (an agent or another editor edited it).' };
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(doc.uri, new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length)), text);
+      if (!(await vscode.workspace.applyEdit(edit))) return { ...out, error: 'VS Code rejected the edit' };
+      await doc.save();
+      const now = doc.getText();
+      this.log(`Saved ${rel} from the dashboard editor`);
+      return { ...out, ok: true, text: now, hash: textHash(now) };
     } catch (err) {
       return { ...out, error: errMsg(err) };
     }
@@ -1255,6 +1291,9 @@ class Controller implements vscode.Disposable {
         return;
       case 'readFile':
         reply(this.readFileForView(m.path));
+        return;
+      case 'writeFile':
+        void this.writeFileFromView(m.path, m.text, m.base).then(reply);
         return;
       case 'listDir':
         reply(this.listDir(m.path ?? '', m.q));

@@ -263,3 +263,6 @@ body[data-theme='vscode'] .cl2 i { color: var(--vscode-editorLineNumber-foregrou
 body[data-theme='vscode'] .cl2:hover { background: var(--vscode-editor-lineHighlightBackground, var(--vscode-list-hoverBackground)); }
 body[data-theme='vscode'] .ced-head { background: var(--vscode-tab-activeBackground); }
 body[data-theme='vscode'] .code-toggle.blink { color: var(--vscode-focusBorder); }
+body[data-theme='vscode'] .ced-ta { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size, 13px); color: var(--vscode-editor-foreground); caret-color: var(--vscode-editorCursor-foreground, var(--vscode-foreground)); }
+body[data-theme='vscode'] .ced-ta::selection { background: var(--vscode-editor-selectionBackground); }
+body[data-theme='vscode'] .ced-gutter { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size, 13px); color: var(--vscode-editorLineNumber-foreground); border-right-color: transparent; }
