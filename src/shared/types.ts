@@ -144,6 +144,8 @@ export interface McpState {
 /** A service: what ships it, where it lives, and an optional custom check (.mission-control.json "services"). */
 export interface ServiceConfig {
   name: string;
+  /** what it is, for the icon (guessed when missing) */
+  kind?: 'api' | 'web' | 'mobile' | 'db' | 'worker' | 'other';
   deploy?: { type: 'github-workflow' | 'gitlab-pipeline' | 'netlify' | 'vercel' | 'render'; workflow?: string; branch?: string; project?: string; team?: string };
   health?: { url: string; expect?: number; contains?: string; every?: number; headers?: Record<string, string> };
   check?: { command: string; every?: number };

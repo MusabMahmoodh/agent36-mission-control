@@ -785,3 +785,17 @@ body[data-theme='vscode'] .sv-f input, body[data-theme='vscode'] .sv-f select, b
 .sv-note { margin: 2px 0 8px; font-size: 11px; line-height: 1.45; }
 .sv-note code { font-family: var(--vscode-editor-font-family); font-size: 10.5px; background: var(--vscode-textCodeBlock-background); padding: 0 3px; border-radius: 3px; }
 .sv-err[hidden] { display: none !important; }
+
+/* services · rows: type icon · name + details · status */
+.svc { grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; }
+.svc .svc-dot { display: none; }
+.svc-ic { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: rgba(var(--a3), 0.08); color: var(--text2); border: 1px solid var(--line); align-self: start; }
+.svc-ic .codicon { font-size: 15px; }
+.svc-ic.k-db { color: #c586c0; } .svc-ic.k-api { color: var(--cyan); } .svc-ic.k-web { color: #4fc1ff; } .svc-ic.k-mobile { color: #dcdcaa; } .svc-ic.k-worker { color: #ce9178; }
+.svc.down .svc-ic { border-color: rgba(var(--red-rgb), 0.5); }
+.svc-main small { font-size: 11px; }
+.svc-st { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; white-space: nowrap; color: var(--dim); padding: 2px 8px; border-radius: 999px; background: rgba(var(--a3), 0.06); align-self: start; margin-top: 4px; }
+.svc-st i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.svc-st.up { color: var(--green); background: rgba(var(--green-rgb), 0.1); } .svc-st.up i { background: var(--green); }
+.svc-st.down { color: var(--red); background: rgba(var(--red-rgb), 0.12); } .svc-st.down i { background: var(--red); animation: blink 1.2s infinite; }
+.svc-st.run { color: var(--cyan); } .svc-st.run i { background: var(--cyan); animation: blink 1s infinite; }

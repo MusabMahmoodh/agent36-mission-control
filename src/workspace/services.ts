@@ -323,7 +323,7 @@ export function detectServices(root: string): Proposal[] {
       if (target) {
         target.health = { url: origin, expect: 200 };
         target.why.push(why);
-      } else if (!out.some((p) => p.health?.url.startsWith(origin))) out.push({ name: `Web app (${new URL(origin).hostname})`, health: { url: origin, expect: 200 }, why: [why] });
+      } else if (!out.some((p) => p.health?.url.startsWith(origin))) out.push({ name: `Web app (${new URL(origin).hostname})`, kind: 'web', health: { url: origin, expect: 200 }, why: [why] });
       continue;
     }
     const health = hasHealthRoute ? `${origin}/health` : u;
@@ -331,12 +331,12 @@ export function detectServices(root: string): Proposal[] {
     if (target) {
       target.health = { url: health, expect: 200, contains: hasHealthRoute ? 'healthy' : undefined };
       target.why.push(why);
-    } else out.push({ name: new URL(origin).hostname, health: { url: health, expect: 200 }, why: [why] });
+    } else out.push({ name: `API (${new URL(origin).hostname})`, kind: 'api', health: { url: health, expect: 200 }, why: [why] });
   }
   // databases (the config keeps only the variable name)
   for (const d of dbCandidates(root).slice(0, 3)) {
     const dir = d.file.includes('/') ? d.file.split('/')[0] : '';
-    out.push({ name: `Database (${d.kind}${dir ? ` · ${dir}` : ''})`, db: { env: d.name }, why: [`${d.file}: ${d.name}`] });
+    out.push({ name: `Database (${d.kind}${dir ? ` · ${dir}` : ''})`, kind: 'db', db: { env: d.name }, why: [`${d.file}: ${d.name}`] });
   }
   return out;
 }

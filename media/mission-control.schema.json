@@ -208,6 +208,17 @@
                 "minimum": 30
               }
             }
+          },
+          "kind": {
+            "enum": [
+              "api",
+              "web",
+              "mobile",
+              "db",
+              "worker",
+              "other"
+            ],
+            "description": "What it is (sets the icon); guessed when missing."
           }
         }
       }

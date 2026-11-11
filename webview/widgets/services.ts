@@ -43,22 +43,65 @@ function dbChip(v: ServiceState) {
   return `<span class="svc-chip ${p.state} db" title="${esc(title)}"><i></i>${label} ${p.state === 'up' ? fmtMs(p.ms) : esc(p.note ?? 'down')}</span>`;
 }
 
+export const SERVICE_KINDS: [NonNullable<ServiceConfig['kind']>, string, string][] = [
+  ['api', 'API / backend', 'server'],
+  ['web', 'Website / frontend', 'browser'],
+  ['mobile', 'Mobile app', 'device-mobile'],
+  ['db', 'Database', 'database'],
+  ['worker', 'Worker / queue / job', 'gear'],
+  ['other', 'Other', 'cloud'],
+];
+
+/** What a service is, for its icon: set in the editor, otherwise guessed from its name and checks. */
+export function serviceKind(c: ServiceConfig | (ServiceConfig & { why?: string[] })): NonNullable<ServiceConfig['kind']> {
+  if (c.kind) return c.kind;
+  const n = `${c.name} ${c.health?.url ?? ''}`.toLowerCase();
+  if (c.db || /\b(database|db|postgres|mysql|mongo|redis|supabase)\b/.test(n)) return 'db';
+  if (/mobile|ios|android|expo|app store|play store/.test(n)) return 'mobile';
+  if (/\bapi\b|backend|server|\/health|pm2|\/api/.test(n)) return 'api';
+  if (/web|site|frontend|netlify|vercel|www\./.test(n) || c.deploy?.type === 'netlify' || c.deploy?.type === 'vercel') return 'web';
+  if (/worker|queue|cron|job/.test(n) || (c.check && !c.health)) return 'worker';
+  return c.health ? 'web' : 'other';
+}
+export const kindIcon = (k: string) => SERVICE_KINDS.find((x) => x[0] === k)?.[2] ?? 'cloud';
+
+/** The one-word status on the right of a row. */
+function rowStatus(v: ServiceState): { cls: string; text: string; title: string } {
+  const probes = [v.health, v.db, v.check].filter(Boolean) as ServiceProbe[];
+  const down = probes.find((p) => p.state === 'down');
+  if (down) return { cls: 'down', text: 'Down', title: down.note ?? 'down' };
+  if (v.deploy?.state === 'fail') return { cls: 'down', text: 'Deploy failed', title: v.deploy.label };
+  if (v.deploy?.state === 'running') return { cls: 'run', text: 'Deploying', title: v.deploy.label };
+  const configured = !!(v.config.health || v.config.db || v.config.check || v.config.deploy);
+  if (!configured) return { cls: 'unknown', text: 'Not set up', title: 'Nothing to check yet: click to add a URL, database or pipeline' };
+  if (probes.length) {
+    const ms = Math.max(...probes.map((p) => p.ms ?? 0));
+    return { cls: 'up', text: probes.some((p) => p.ms) ? `Up · ${fmtMs(ms)}` : 'Up', title: probes.map((p) => `${p.uptime}% up`).join(' · ') };
+  }
+  if (v.config.health || v.config.db || v.config.check) return { cls: 'unknown', text: 'Checking…', title: 'first check running' };
+  if (v.deploy?.state === 'ok') return { cls: 'up', text: 'Live', title: v.deploy.label };
+  return { cls: 'unknown', text: '—', title: v.deploy?.error ?? 'no data yet' };
+}
+
 /** Body of the Services card; null = no services or proposals (the caller shows platform deploys instead). */
 export function servicesCardHtml(s: MissionState): string | null {
   const list = s.services ?? [];
   if (list.length)
     return `${list
       .map((v) => {
-        const worst = [v.health?.state, v.check?.state, v.db?.state, v.deploy?.state === 'fail' ? 'down' : undefined].includes('down') ? 'down' : v.health?.state === 'up' || v.check?.state === 'up' || v.db?.state === 'up' ? 'up' : 'unknown';
-        return `<div class="svc ${worst}" data-svc-edit="${v.index}" title="Click to see details or edit">
-          <span class="svc-dot"></span>
-          <div class="svc-main"><b>${esc(v.name)}</b><div class="svc-chips">
-            ${v.config.health ? probeChip('', v.health, v.config.health.url) : ''}
-            ${deployChip(v.deploy, v.config)}
-            ${dbChip(v)}
-            ${v.config.check ? (s.trusted === false ? '<span class="svc-chip unknown" title="Custom checks only run in trusted workspaces"><i></i>check: workspace not trusted</span>' : probeChip('check', v.check, v.config.check.command)) : ''}
-            ${(v.config.links ?? []).map((l) => `<a class="svc-link" data-url="${esc(l.url)}">${esc(l.label)} ↗</a>`).join('')}
-          </div></div>
+        const st = rowStatus(v);
+        const k = serviceKind(v.config);
+        const chips = [
+          v.config.health ? probeChip('', v.health, v.config.health.url) : '',
+          deployChip(v.deploy, v.config),
+          dbChip(v),
+          v.config.check ? (s.trusted === false ? '<span class="svc-chip unknown" title="Custom checks only run in trusted workspaces"><i></i>check: workspace not trusted</span>' : probeChip('check', v.check, v.config.check.command)) : '',
+          ...(v.config.links ?? []).map((l) => `<a class="svc-link" data-url="${esc(l.url)}">${esc(l.label)} ↗</a>`),
+        ].filter(Boolean);
+        return `<div class="svc ${st.cls}" data-svc-edit="${v.index}" title="Click to see details or edit">
+          <span class="svc-ic k-${k}" title="${esc(SERVICE_KINDS.find((x) => x[0] === k)?.[1] ?? '')}"><i class="codicon codicon-${kindIcon(k)}"></i></span>
+          <div class="svc-main"><b>${esc(v.name)}</b>${chips.length ? `<div class="svc-chips">${chips.join('')}</div>` : '<small class="dim">click to add a URL, database or pipeline</small>'}</div>
+          <span class="svc-st ${st.cls}" title="${esc(st.title)}"><i></i>${esc(st.text)}</span>
         </div>`;
       })
       .join('')}
@@ -66,7 +109,7 @@ export function servicesCardHtml(s: MissionState): string | null {
   const prop = s.servicesProposed ?? [];
   if (prop.length)
     return `<div class="svc-prop"><b>${prop.length} service${prop.length === 1 ? '' : 's'} found in this repo</b>
-      ${prop.map((p) => `<div class="svc-prop-row"><i class="codicon codicon-${p.db ? 'database' : 'server-process'}"></i><span><b>${esc(p.name)}</b><small>${esc([p.deploy?.workflow ? `ships with "${p.deploy.workflow}"` : p.deploy?.type, p.health?.url, p.db ? `from ${p.db.env}` : ''].filter(Boolean).join(' · '))}</small></span></div>`).join('')}
+      ${prop.map((p) => `<div class="svc-prop-row"><i class="codicon codicon-${kindIcon(serviceKind(p))}"></i><span><b>${esc(p.name)}</b><small>${esc([p.deploy?.workflow ? `ships with "${p.deploy.workflow}"` : p.deploy?.type, p.health?.url, p.db ? `from ${p.db.env}` : ''].filter(Boolean).join(' · '))}</small></span></div>`).join('')}
       <div class="svc-foot"><button class="btn xs primary" data-svc-edit="setup">Review &amp; set up</button><a class="lnk" data-svc-edit="new">or add one yourself</a></div></div>`;
   return null;
 }
@@ -108,7 +151,8 @@ export function serviceEditBody(s: MissionState): string {
   const d = editing.draft;
   const linkText = (d.links ?? []).map((l) => `${l.label} | ${l.url}`).join('\n');
   return `<div id="sv-live" class="sv-live"></div>
-    ${field('sv-name', 'Name', d.name, '', 'text', 'API server')}
+    <div class="sv-row">${field('sv-name', 'Name', d.name, '', 'text', 'API server')}
+    <label class="sv-f"><span>Type<small>sets the icon</small></span><select id="sv-kind">${SERVICE_KINDS.map(([v, l]) => `<option value="${v}" ${serviceKind(d) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
     <div class="sv-sec"><b><i class="codicon codicon-rocket"></i> Ships with</b> <small class="dim">did my change ship?</small></div>
     <label class="sv-f"><span>Pipeline</span><select id="sv-dtype">${DEPLOY_TYPES.map(([v, l]) => `<option value="${v}" ${(d.deploy?.type ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     ${field('sv-wf', 'Workflow name', d.deploy?.workflow, 'as shown in GitHub Actions, or the file name', 'text', 'Deploy via PM2')}
@@ -162,6 +206,8 @@ export function serviceSave(kind: string, s: MissionState): { services?: Service
   const url = val('sv-url');
   if (url && !/^https?:\/\//.test(url)) return { error: 'The health URL must start with http:// or https://' };
   const cfg: ServiceConfig = { name };
+  const svKind = val('sv-kind') as NonNullable<ServiceConfig['kind']>;
+  if (svKind) cfg.kind = svKind;
   if (type) cfg.deploy = { type, workflow: val('sv-wf') || undefined, branch: val('sv-branch') || undefined, project: val('sv-proj') || undefined, team: editing?.draft.deploy?.team };
   if (type === 'github-workflow' && !cfg.deploy?.workflow) return { error: 'Which workflow ships it? Use its name in GitHub Actions.' };
   if (url) cfg.health = { url, expect: Number(val('sv-expect')) || 200, contains: val('sv-contains') || undefined, every: Number(val('sv-every')) || 60, headers: editing?.draft.health?.headers };

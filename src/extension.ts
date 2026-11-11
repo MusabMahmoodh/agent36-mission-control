@@ -759,6 +759,8 @@ class Controller implements vscode.Disposable {
           if (x.deploy?.type) o.deploy = Object.fromEntries(Object.entries(x.deploy).filter(([, v]) => v !== undefined && v !== '')) as ServiceConfig['deploy'];
           if (x.health?.url?.trim()) o.health = { url: x.health.url.trim(), ...(x.health.expect && x.health.expect !== 200 ? { expect: x.health.expect } : {}), ...(x.health.contains ? { contains: x.health.contains } : {}), ...(x.health.every && x.health.every !== 60 ? { every: x.health.every } : {}), ...(x.health.headers ? { headers: x.health.headers } : {}) };
           if (x.check?.command?.trim()) o.check = { command: x.check.command.trim(), ...(x.check.every && x.check.every !== 300 ? { every: x.check.every } : {}) };
+          if (x.db?.env && /^[A-Za-z_][A-Za-z0-9_]*$/.test(x.db.env)) o.db = { env: x.db.env, ...(x.db.every && x.db.every !== 120 ? { every: x.db.every } : {}) };
+          if (x.kind) o.kind = x.kind;
           if (x.links?.length) o.links = x.links.filter((l) => l.label && /^https?:\/\//.test(l.url));
           return o;
         });
