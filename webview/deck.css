@@ -799,3 +799,49 @@ body[data-theme='vscode'] .sv-f input, body[data-theme='vscode'] .sv-f select, b
 .svc-st.up { color: var(--green); background: rgba(var(--green-rgb), 0.1); } .svc-st.up i { background: var(--green); }
 .svc-st.down { color: var(--red); background: rgba(var(--red-rgb), 0.12); } .svc-st.down i { background: var(--red); animation: blink 1.2s infinite; }
 .svc-st.run { color: var(--cyan); } .svc-st.run i { background: var(--cyan); animation: blink 1s infinite; }
+
+/* ───────── prompt templates: list · fill popup · editor · command-bar picker */
+#d-templates .card-body { max-height: 320px; overflow: auto; padding-top: 4px; }
+#d-templates .head-extra { flex: 1; }
+#d-templates .sess-q { margin-left: 0; max-width: 160px; }
+#d-templates .sess-q[hidden] { display: none; }
+.tpl { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 6px; border-radius: 6px; cursor: pointer; }
+.tpl + .tpl { border-top: 1px solid var(--line); }
+.tpl:hover { background: rgba(var(--a3), 0.06); }
+.tpl-ic { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; background: rgba(var(--a3), 0.08); color: var(--cyan); border: 1px solid var(--line); }
+.tpl-ic .codicon { font-size: 14px; }
+.tpl-m { display: grid; min-width: 0; gap: 1px; }
+.tpl-m b { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpl-m small { color: var(--dim); font-size: 11px; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tpl-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpl-scope { flex: none; font-style: normal; padding: 0 5px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 9.5px; color: var(--text2); vertical-align: 1px; }
+.tpl-act { opacity: 0; }
+.tpl:hover .tpl-act, .tpl-act:focus-visible { opacity: 1; }
+.tpl .btn.xs.icon { padding: 3px 6px; }
+.tpl-use { white-space: nowrap; }
+/* no hover on touch / narrow: keep the actions visible */
+@media (hover: none) { .tpl-act { opacity: 1; } }
+.cb-tpl { flex: none; padding: 5px 8px; color: var(--dim); }
+.cb-tpl:hover { color: var(--cyan); }
+.tpl-form .sv-f textarea { min-height: 30px; font-family: var(--sans); }
+.tpl-form .sv-f textarea[rows="3"] { min-height: 64px; }
+.tpl-prev { margin: 0; padding: 8px 10px; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px/1.5 var(--vscode-editor-font-family, var(--mono)); color: var(--text); background: rgba(var(--deep), 0.5); border: 1px solid var(--line); border-radius: 5px; }
+.tpl-prev.has-missing { border-color: rgba(var(--amber-rgb), 0.5); }
+body[data-theme='vscode'] .tpl-prev { background: var(--vscode-textCodeBlock-background); }
+.tpl-foot-r { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.tpl-foot-l .lnk { font-size: 11.5px; }
+.tpl-vars { font-size: 11px; line-height: 1.9; margin: -2px 0 6px; color: var(--text2); }
+.tpl-vars code { font: 11px var(--mono); padding: 0 5px; border-radius: 3px; background: rgba(var(--a3), 0.1); border: 1px solid var(--line); }
+.tpl-vars code.auto { color: var(--cyan); border-color: rgba(var(--a1), 0.4); }
+.tpl-vars .tiny-h { display: block; margin: 0; line-height: 1.4; }
+/* the actions stay reachable while the form scrolls */
+.dpop[data-kind='tpl'] .cn-foot { position: sticky; bottom: -12px; margin: 10px -12px -12px; padding: 8px 12px; background: rgb(var(--surface)); border-top: 1px solid var(--line); }
+body[data-theme='vscode'] .dpop[data-kind='tpl'] .cn-foot { background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background)); }
+.tpl-scope-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tpl-scope-pick .cn-opt { grid-template-columns: 16px minmax(0, 1fr); margin: 0; padding: 8px 10px; }
+.tpl-scope-pick .cn-opt input { margin: 0; accent-color: var(--cyan); }
+.tpl-scope-pick .cn-opt.off { opacity: 0.5; cursor: default; }
+.tpl-scope-pick .cn-opt small { font-size: 10.5px; }
+.err.warn { color: var(--amber); background: rgba(var(--amber-rgb), 0.08); border-color: rgba(var(--amber-rgb), 0.35); }
+@media (max-width: 520px) { .tpl-scope-pick { grid-template-columns: 1fr; } .tpl { grid-template-columns: 26px minmax(0, 1fr) auto; } .tpl-act { display: none; } }
+

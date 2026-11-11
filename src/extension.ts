@@ -6,6 +6,7 @@ import { dirKey } from './shared/types';
 import type { DeployTarget, FileActivity, InboxAction, InboxItem, MissionState, WebviewMessage } from './shared/types';
 import { Inbox } from './inbox';
 import { CONFIG_FILE, DeployConfig, loadConfig, MCConfig, patchConfigFile, readConfigFile } from './config';
+import { buildContext, TemplateStore } from './templates';
 import { errMsg, git, IGNORED_DIR, isInside, run as run_ } from './util';
 import { changedFiles, getBranch, getRemote, getTopLevel, isRepo, localInfo, Remote, worktrees } from './workspace/gitLocal';
 import { FileActivityTracker } from './workspace/activity';
@@ -68,6 +69,7 @@ class Controller implements vscode.Disposable {
   private sys = new SystemMonitor(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
   private dirLines = new Map<string, number>();
   private claude: ClaudeWatcher;
+  private tpl: TemplateStore;
   private hookFeed: HookFeed;
   private inbox: Inbox;
   private files?: FileActivityTracker;
@@ -105,6 +107,8 @@ class Controller implements vscode.Disposable {
       files: [],
       arch: { nodes: [], edges: [], dirs: [], building: false, fileCount: 0 },
     };
+    this.tpl = new TemplateStore(ctx.globalState, this.root);
+    this.state.templates = this.tpl.all();
     this.inbox = new Inbox(ctx.workspaceState, (item) => this.toast(item));
     this.claude = new ClaudeWatcher(this.root, () => this.agentsChanged());
     this.hookFeed = new HookFeed(this.root, (id) => this.claude.has(id), (e) => {
@@ -326,6 +330,7 @@ class Controller implements vscode.Disposable {
   private reloadConfig() {
     this.cfg = loadConfig(this.root);
     this.state.layout = this.cfg.layout;
+    this.state.templates = this.tpl.all();
     this.state.breakEvery = this.breakEvery();
     this.state.sound = vscode.workspace.getConfiguration('agent36').get<boolean>('sound', true);
     this.fire();
@@ -1672,6 +1677,26 @@ class Controller implements vscode.Disposable {
         else if (m.op === 'extend') this.extendBreak(m.minutes ?? 5);
         else this.endBreak(false);
         return;
+      case 'templates': {
+        // user templates → globalState; project templates → .mission-control.json (the file watcher reloads too)
+        const done = m.op === 'save' ? this.tpl.save(m.template, m.template.scope === 'project' ? 'project' : 'user', m.previousScope) : this.tpl.remove(m.id, m.scope);
+        void Promise.resolve(done)
+          .then(() => {
+            this.state.templates = this.tpl.all();
+            this.fire();
+          })
+          .catch((e) => vscode.window.showErrorMessage(`Template: ${errMsg(e)}`));
+        return;
+      }
+      case 'templateContext': {
+        // the editor the user was in before clicking the dashboard; the selection is capped and never stored
+        const ed = vscode.window.activeTextEditor ?? vscode.window.visibleTextEditors.find((e) => e.document.uri.scheme === 'file');
+        const abs = ed?.document.uri.scheme === 'file' ? ed.document.uri.fsPath : undefined;
+        const activeFile = abs && this.root && isInside(this.root, abs) ? path.relative(this.root, abs).replace(/\\/g, '/') : abs;
+        const selection = ed && !ed.selection.isEmpty ? ed.document.getText(ed.selection) : undefined;
+        reply({ type: 'templateContext', key: m.key, ctx: buildContext({ branch: this.state.git.branch, repo: this.state.git.repo, workspace: this.root ? path.basename(this.root) : undefined, files: this.state.files, prs: this.state.git.prs, activeFile, selection }) });
+        return;
+      }
     }
   }
 }

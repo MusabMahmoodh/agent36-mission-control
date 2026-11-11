@@ -34,9 +34,15 @@ A per-repo file at the workspace root. It's safe to commit because it holds no s
     { "provider": "github-actions" }
   ],
   "layout": ["inbox", "agents", "code"],
-  "refreshSeconds": 30
+  "refreshSeconds": 30,
+  "templates": [
+    { "id": "release-notes", "name": "Release notes", "description": "Draft notes from the merged PRs", "icon": "book",
+      "body": "Write release notes for {{version}} on {{branch}}. Tone: {{tone:short,detailed}}." }
+  ]
 }
 ```
+
+`templates` are the project's prompt templates (the **Templates** card). Each has an `id`, a `name`, an optional one-line `description` and codicon `icon`, and a `body` with `{{blanks}}`: `{{name|default}}`, `{{name:a,b,c}}` for a choice, `{{name_long}}` for a multi-line field; `{{branch}}`, `{{changedFiles}}`, `{{activeFile}}`, `{{selection}}`, `{{repo}}`, `{{failingPR}}`, `{{failingCI}}` and `{{date}}` are filled in automatically. Templates for "just me" live in VS Code's global state instead. Never put tokens in a template; the editor warns when a body looks like it holds one.
 
 | `deploy[].provider` | `project` | Token |
 |---|---|---|

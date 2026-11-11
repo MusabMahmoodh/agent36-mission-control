@@ -1,5 +1,8 @@
 // Shared between the extension host and the webview.
 
+import type { PromptTemplate } from './templates';
+export type { PromptTemplate, TemplateContext } from './templates';
+
 export type Health = 'ok' | 'fail' | 'running' | 'pending' | 'idle' | 'unknown';
 
 export interface PullRequest {
@@ -419,6 +422,8 @@ export interface MissionState {
   servicesProposed?: (ServiceConfig & { why: string[] })[];
   /** Custom check commands only run in trusted workspaces. */
   trusted?: boolean;
+  /** Prompt templates: the project's (.mission-control.json) and the user's own. Built-ins ship in the webview. */
+  templates?: PromptTemplate[];
   agents: {
     sessions: AgentSession[];
     tools: AgentTool[];
@@ -473,7 +478,11 @@ export type WebviewMessage =
   | { type: 'previewUrl'; url: string }
   | { type: 'disk'; force?: boolean }
   | { type: 'todo'; op: 'add' | 'toggle' | 'remove'; id?: string; text?: string }
-  | { type: 'break'; op: 'start' | 'end' | 'extend'; minutes?: number; fx?: string };
+  | { type: 'break'; op: 'start' | 'end' | 'extend'; minutes?: number; fx?: string }
+  | { type: 'templates'; op: 'save'; template: PromptTemplate; previousScope?: 'user' | 'project' }
+  | { type: 'templates'; op: 'remove'; id: string; scope: 'user' | 'project' }
+  /** Request the auto-filled variables; the reply is `{ type: 'templateContext', key, ctx }` with the same key. */
+  | { type: 'templateContext'; key: number };
 
 /** Cache key for Files-tree listings. The extension stamps replies with it and the webview compares against it: both must use this. */
 export function dirKey(arch: { builtAt?: string; linesAt?: number }): string {

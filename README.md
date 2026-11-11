@@ -59,6 +59,9 @@ Every failure arrives with a **ready-to-run prompt** containing the PR, branch, 
 ### ✓ One-click review
 **Review changes** opens everything an agent touched in a single multi-file diff view, so there's nothing to hunt for.
 
+### ▤ Prompt templates
+Start a task from a well-formed brief: pick a template (fix a bug, build a feature, refactor safely, review, failing CI…), fill the blanks, and the prompt lands in the command bar with your branch, changed files and selection already in it. Add your own, for yourself or for the whole project.
+
 </td>
 <td valign="top">
 

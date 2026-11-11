@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## Unreleased
 
+### Added
+- **Prompt templates.** A **Templates** card (right column, above Codebase) with eight built-in prompts (fix a bug, build a feature, refactor safely, write tests, review changes, explain code, investigate failing CI, performance pass). Pick one, fill its blanks in a popup with a live preview, then **Put in task bar** or **Launch now**. Blanks are `{{name}}`, `{{name|default}}`, `{{level:low,medium,high}}` (a dropdown) or `{{notes_long}}` (multi-line); `{{branch}}`, `{{changedFiles}}`, `{{activeFile}}`, `{{selection}}`, `{{repo}}`, `{{failingPR}}`, `{{failingCI}}` and `{{date}}` are pre-filled from the workspace. The command bar has a template button (or type `/t `) and can save what you typed as a template. Your own templates are saved for you (all projects) or for the project (`"templates"` in `.mission-control.json`); saving a body that looks like it holds a token asks you to confirm.
+
 ### Changed
 - **Smooth, cheap rendering.** The dashboard no longer rewrites cards to refresh relative times ("3m" → "4m" updates in place), robots keep animating across agent updates instead of restarting on every tool call, and the agent detail panel updates its status, live view and plan independently. State updates redraw only the widgets whose data changed. The result: the idle dashboard uses about 97% less main-thread time, and a working agent stream costs about half.
 - **Compositor-only animations.** Robots are a static SVG with small HTML parts (eyes, arms, antenna, core, orbit) animated by transform and opacity; pings, sweeps and the terminal typing effect use transforms instead of box-shadow, background-position or width. No `backdrop-filter` on cards, no `background-attachment: fixed`, no `drop-shadow` filters on moving parts.

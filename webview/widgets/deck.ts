@@ -4,6 +4,7 @@ import { renderSetup } from './inbox';
 import { celebration } from '../celebrate';
 import { afterConnectRender, connectBody, connectHead } from '../connect';
 import { serviceEditBody, serviceEditLive, serviceEditTitle, servicesCardHtml } from './services';
+import { afterFillRender, editBody, editLive, editTitle, fillBody, fillTitle, pickBody, pickHead, renderTemplates, syncFilterInputs, templateFilter } from './templates';
 
 /**
  * The full dashboard ("deck"): three columns.
@@ -45,6 +46,7 @@ export function deckShell(codeCard: string) {
       ${card('d-sessions', '<i class="codicon codicon-history"></i>', 'Sessions', '<input id="sess-q2" class="sess-q" placeholder="Search sessions…" autocomplete="off" />')}
     </main>
     <aside class="colR">
+      ${card('d-templates', '<i class="codicon codicon-symbol-snippet"></i>', 'Templates', '<input id="tpl-q" class="sess-q" placeholder="Filter…" autocomplete="off" hidden /><button class="btn xs icon" data-tpl-new="1" title="New template"><i class="codicon codicon-add"></i></button>', 'tpl-card')}
       ${codeCard}
     </aside>
   </div>
@@ -704,7 +706,7 @@ export function openPop(kind: string, anchor: HTMLElement, s: MissionState, keep
   invalidatePop();
   renderPop(s);
   const r = anchor.getBoundingClientRect();
-  const w = Math.min(kind === 'mcp' || kind === 'connect' || kind === 'svc' ? 520 : 420, window.innerWidth - 24);
+  const w = Math.min(kind === 'mcp' || kind === 'connect' || kind === 'svc' || kind === 'tpl' || kind === 'tpl-edit' ? 520 : 420, window.innerWidth - 24);
   pop.style.width = `${w}px`;
   pop.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2))}px`;
   // fit the viewport: below the anchor when there is room, otherwise above it, never clipped
@@ -835,8 +837,23 @@ export function renderPop(s: MissionState) {
             ? connectHead()
             : popKind === 'svc'
               ? `<i class="codicon codicon-server-process"></i><b>${esc(serviceEditTitle())}</b>`
+              : popKind === 'tpl'
+                ? `<i class="codicon codicon-symbol-snippet"></i><b>${esc(fillTitle())}</b>`
+                : popKind === 'tpl-edit'
+                  ? `<i class="codicon codicon-edit"></i><b>${esc(editTitle())}</b>`
+                  : popKind === 'tpl-pick'
+                    ? pickHead()
             : '<i class="codicon codicon-plug"></i><b>MCP servers</b>';
-  const body = popKind === 'usage' ? usageHtml(s.usage) : popKind === 'sessions' ? sessionsHtml(s) : popKind === 'tools' ? toolsHtml(s) : popKind === 'connect' ? connectBody(s) : popKind === 'svc' ? serviceEditBody(s) : mcpHtml(s);
+  const body =
+    popKind === 'usage' ? usageHtml(s.usage)
+    : popKind === 'sessions' ? sessionsHtml(s)
+    : popKind === 'tools' ? toolsHtml(s)
+    : popKind === 'connect' ? connectBody(s)
+    : popKind === 'svc' ? serviceEditBody(s)
+    : popKind === 'tpl' ? fillBody()
+    : popKind === 'tpl-edit' ? editBody(s)
+    : popKind === 'tpl-pick' ? pickBody(s)
+    : mcpHtml(s);
   const h = document.getElementById('dpop-head');
   const b = document.getElementById('dpop-body');
   if (h && head !== lastHead) {
@@ -849,11 +866,19 @@ export function renderPop(s: MissionState) {
       q.focus();
       q.setSelectionRange(sessQ.length, sessQ.length);
     }
+    const tq = h.querySelector<HTMLInputElement>('#tpl-q2');
+    if (tq) {
+      tq.value = templateFilter();
+      tq.focus();
+      tq.setSelectionRange(tq.value.length, tq.value.length);
+    }
   }
   if (b && body !== lastPop) {
     lastPop = body;
     b.innerHTML = body;
     if (popKind === 'connect') afterConnectRender();
+    if (popKind === 'tpl') afterFillRender();
+    if (popKind === 'tpl-edit') editLive();
   }
   if (popKind === 'svc') serviceEditLive(s);
 }
@@ -951,6 +976,10 @@ export function renderDeck(s: MissionState, dirty: ReadonlySet<string> | null = 
   if (need('agents')) renderSessionsCard(s);
   if (need('agents', 'mcp', 'usage')) renderTiles(s);
   if (need('agents', 'files')) renderAgent(s);
+  if (need('templates')) {
+    renderTemplates(s);
+    syncFilterInputs();
+  }
   renderPop(s);
   tickClocks();
 }

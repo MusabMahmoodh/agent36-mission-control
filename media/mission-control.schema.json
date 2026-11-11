@@ -70,6 +70,44 @@
       "type": "number",
       "minimum": 20
     },
+    "templates": {
+      "type": "array",
+      "description": "Prompt templates shared with the team (the Templates widget). Variables are written {{name}}, {{name|default}} or {{name:choice1,choice2}}; {{branch}}, {{changedFiles}}, {{activeFile}}, {{selection}}, {{repo}}, {{failingPR}}, {{failingCI}} and {{date}} are filled in automatically. Never put tokens or passwords here.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "body"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Unique within this file."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "One line shown under the name."
+          },
+          "icon": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,40}$",
+            "description": "A codicon name, e.g. bug, rocket, beaker."
+          },
+          "body": {
+            "type": "string",
+            "description": "The prompt, with {{variables}}."
+          }
+        }
+      }
+    },
     "services": {
       "type": "array",
       "description": "Services this project runs. Each answers: did my change ship (deploy), is it up (health), plus an optional custom check. Edit them from the Services card or here.",

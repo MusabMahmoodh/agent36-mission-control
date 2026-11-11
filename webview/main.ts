@@ -11,6 +11,7 @@ import { closePop, deckShell, openPop, renderDeck, renderPop, renderSessionsCard
 import { syncNative } from './native';
 import { connectAct, connectInput, onConnectReply, startConnect } from './connect';
 import { saveServices, serviceRemove, serviceSave, servicePick, startServiceEdit } from './widgets/services';
+import { editLive, editSave, fillInput, fillPreview, fillPrompt, launchPrompt, onTemplateContext, putInTaskBar, removeTemplate, renderTemplates, saveTemplate, setTemplateFilter, startEdit, startFill } from './widgets/templates';
 import { chime, hiddenSound, observeAgents, setCelebrateRedraw } from './celebrate';
 import { focusedWidget, isCodeFull, setCodeFull, setFocus, toggleFocus } from './codefocus';
 import { isEditing, resetLayout, syncLayout, toggleEdit, toggleWidget } from './layout';
@@ -46,6 +47,7 @@ function cmdbar() {
   return `<form class="cmdbar" id="cmdbar" autocomplete="off">
       <span class="cb-spark"><i class="codicon codicon-sparkle"></i></span>
       <input id="cb-input" placeholder="${MODE === 'compact' ? 'Ask an agent…' : 'Describe a task — an agent takes it from here…   ( / to focus )'}" />
+      ${MODE === 'full' ? '<button class="btn icon xs cb-tpl" type="button" data-tpl-pick="1" title="Prompt templates (or type /t )"><i class="codicon codicon-symbol-snippet"></i></button>' : ''}
       <select id="cb-mode" title="Where the agent runs">
         <option value="tab">Claude tab</option><option value="terminal">Terminal</option><option value="worktree">Worktree</option>
       </select>
@@ -305,6 +307,8 @@ window.addEventListener('message', (e) => {
   } else if (m?.type === 'deployConnect') {
     onConnectReply(m);
     if (S) renderPop(S);
+  } else if (m?.type === 'templateContext') {
+    onTemplateContext(m);
   } else if (m?.type === 'sound') {
     hiddenSound(m);
   } else if (m?.type === 'patch') {
@@ -323,9 +327,19 @@ window.addEventListener('message', (e) => {
 // ─────────────────────────────────────────── interactions
 const toggleHelp = (show?: boolean) => document.getElementById('help')?.classList.toggle('hidden', show === undefined ? undefined : !show);
 
+/** Template popups anchor to the widget or the command bar, not to a link inside an open popup. */
+let tplLastAnchor: HTMLElement | null = null;
+function tplAnchor(el: HTMLElement): HTMLElement {
+  if (!el.closest('#dpop')) {
+    tplLastAnchor = el.closest<HTMLElement>('.cmdbar') ?? el;
+    return tplLastAnchor;
+  }
+  return tplLastAnchor && document.contains(tplLastAnchor) ? tplLastAnchor : (document.getElementById('d-templates') ?? el);
+}
+
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement | SVGElement>(
-    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-connect],[data-cn],[data-svc-edit],[data-svc-check],[data-svc-save],[data-svc-remove],[data-sound],[data-focus],[data-disk-rescan],[data-w-toggle],[data-layout-edit],[data-layout-reset],[data-pv],[data-pv-reload],[data-pv-auto],[data-pv-ext],[data-pv-exit],[data-pv-dev],[data-pv-go],[data-pv-scan]',
+    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-connect],[data-cn],[data-svc-edit],[data-svc-check],[data-svc-save],[data-svc-remove],[data-tpl-use],[data-tpl-edit],[data-tpl-dup],[data-tpl-new],[data-tpl-put],[data-tpl-launch],[data-tpl-save],[data-tpl-remove],[data-tpl-pick],[data-tpl-save-bar],[data-sound],[data-focus],[data-disk-rescan],[data-w-toggle],[data-layout-edit],[data-layout-reset],[data-pv],[data-pv-reload],[data-pv-auto],[data-pv-ext],[data-pv-exit],[data-pv-dev],[data-pv-go],[data-pv-scan]',
   );
   // clicks outside a dropdown / popover close it
   const pop = document.getElementById('npop');
@@ -363,6 +377,48 @@ document.addEventListener('click', (e) => {
   }
   else if (d.svcRemove !== undefined && S) {
     saveServices(serviceRemove(Number(d.svcRemove), S));
+    closePop();
+  }
+  // ───── prompt templates: a popup opened from inside another popup keeps the original anchor
+  else if (d.tplUse !== undefined && S) {
+    if (startFill(d.tplUse, d.scope, S)) openPop('tpl', tplAnchor(el as HTMLElement), S, true);
+  }
+  else if (d.tplPick !== undefined && S) openPop('tpl-pick', tplAnchor(el as HTMLElement), S, true);
+  else if ((d.tplNew !== undefined || d.tplSaveBar !== undefined) && S) {
+    const typed = d.tplSaveBar !== undefined ? (document.getElementById('cb-input') as HTMLInputElement | null)?.value : undefined;
+    startEdit('new', undefined, undefined, S, typed);
+    openPop('tpl-edit', tplAnchor(el as HTMLElement), S, true);
+  }
+  else if (d.tplDup !== undefined && S) {
+    if (startEdit('dup', d.tplDup, undefined, S)) openPop('tpl-edit', tplAnchor(el as HTMLElement), S, true);
+  }
+  else if (d.tplEdit !== undefined && S) {
+    if (startEdit('edit', d.tplEdit, d.scope, S)) openPop('tpl-edit', tplAnchor(el as HTMLElement), S, true);
+  }
+  else if (d.tplPut !== undefined) {
+    putInTaskBar(fillPrompt());
+    closePop();
+  }
+  else if (d.tplLaunch !== undefined) {
+    launchPrompt(fillPrompt());
+    closePop();
+  }
+  else if (d.tplSave !== undefined && S) {
+    const r = editSave(S);
+    const err = document.getElementById('te-err');
+    if (r.error || r.warn) {
+      if (err) {
+        err.textContent = r.error ?? r.warn ?? '';
+        err.classList.toggle('warn', !!r.warn);
+        err.hidden = false;
+      }
+    } else {
+      saveTemplate(r.template!, r.previousScope);
+      closePop();
+    }
+  }
+  else if (d.tplRemove !== undefined) {
+    removeTemplate(d.tplRemove, d.scope === 'project' ? 'project' : 'user');
     closePop();
   }
   else if (d.connect !== undefined) {
@@ -524,6 +580,28 @@ document.addEventListener('input', (e) => {
     }
     return;
   }
+  if (t.id === 'tpl-q' || t.id === 'tpl-q2') {
+    setTemplateFilter(t.value);
+    if (S) {
+      renderTemplates(S);
+      renderPop(S);
+    }
+    return;
+  }
+  if (t.dataset?.tv !== undefined) {
+    fillInput(t);
+    return;
+  }
+  if (t.id === 'te-body') {
+    editLive();
+    return;
+  }
+  if (t.id === 'cb-input' && /^\/(t|template)\s$/i.test(t.value)) {
+    // "/t " opens the template picker
+    t.value = '';
+    document.querySelector<HTMLElement>('[data-tpl-pick]')?.click();
+    return;
+  }
   if (t.id !== 'code-q') return;
   clearTimeout(qTimer);
   qTimer = setTimeout(() => {
@@ -537,6 +615,14 @@ document.addEventListener('change', (e) => {
   const t = e.target as HTMLElement;
   if ((t as HTMLInputElement).dataset?.svcPick !== undefined) {
     servicePick(Number((t as HTMLInputElement).dataset.svcPick), (t as HTMLInputElement).checked);
+    return;
+  }
+  if ((t as HTMLSelectElement).dataset?.tv !== undefined) {
+    fillPreview();
+    return;
+  }
+  if ((t as HTMLInputElement).name === 'te-scope') {
+    for (const o of document.querySelectorAll<HTMLElement>('.tpl-scope-pick .cn-opt')) o.classList.toggle('rec', !!o.querySelector<HTMLInputElement>('input:checked'));
     return;
   }
   if (t.id === 'git-view') {

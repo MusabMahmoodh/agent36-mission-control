@@ -98,6 +98,17 @@ Type a task and press <kbd>Enter</kbd>. Choose where it runs:
 
 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> opens the full launcher, which adds Codex, any custom CLI agent and other installed agent extensions.
 
+## ▤ Prompt templates
+
+The **Templates** card (right column, above Codebase) holds reusable prompts so a task starts from a well-formed brief instead of a blank bar. Eight built-ins ship with the extension: *Fix a bug*, *Build a feature*, *Refactor safely*, *Write tests for…*, *Review my changes*, *Explain this code*, *Investigate failing CI* and *Performance pass*. Each states the goal, the context, the constraints and when the agent is done.
+
+- **Use a template**: click it (or **Use**). A popup shows one field per blank and a live preview of the prompt. **Put in task bar** drops the text into the command bar, where you can still edit it and pick Claude tab / Terminal / Worktree; **Launch now** starts the agent straight away.
+- **From the command bar**: the snippet button left of the mode selector opens the same list; typing `/t ` (or `/template `) does too. **Save what I typed as a template** turns the bar's text into a new template.
+- **Blanks** are written in the body as `{{name}}`. `{{name|default text}}` pre-fills a value, `{{level:low,medium,high}}` becomes a dropdown, and a name ending in `_long` (or `{{notes|textarea}}`) gets a multi-line field.
+- **Filled in for you** (editable): `{{branch}}`, `{{changedFiles}}` (the uncommitted changes, one per line), `{{activeFile}}`, `{{selection}}` (the editor selection, up to 4 KB), `{{repo}}`, `{{failingPR}}` and `{{failingCI}}` (the first open pull request with red CI), `{{date}}`.
+- **Your own templates**: **+** in the card header, or **Duplicate to edit** on a built-in. Choose who sees it: **Just me** (every project on this machine) or **This project** (saved under `"templates"` in `.mission-control.json`, so the team gets it). Edit and delete from the pencil on the row. If a body looks like it contains a token or password, saving asks you to confirm: templates are plain text.
+- Like every widget, it can be moved or hidden in **Customize layout**.
+
 ## ⌬ Codebase
 
 Four views of the same model: every tracked file, overlaid with live changes.

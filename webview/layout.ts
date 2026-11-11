@@ -20,6 +20,7 @@ export const WIDGETS: { id: string; label: string; icon: string; col: Col; hidde
   { id: 'cmdbar', label: 'Command bar', icon: 'sparkle', col: 'C' },
   { id: 'd-agent', label: 'Agent detail', icon: 'debug-console', col: 'C' },
   { id: 'd-sessions', label: 'Sessions', icon: 'history', col: 'C', hidden: true },
+  { id: 'd-templates', label: 'Templates', icon: 'symbol-snippet', col: 'R' },
   { id: 'w-code', label: 'Codebase', icon: 'list-tree', col: 'R' },
 ];
 const COLS: Record<Col, string> = { L: 'colL', C: 'colC', R: 'colR' };
@@ -51,11 +52,16 @@ export function syncLayout(layout: DeckLayout | null | undefined, force = false)
       placed.add(id);
     }
   }
-  // widgets the saved layout doesn't know yet go to their default column
+  // widgets the saved layout doesn't know yet go to their default column, at their default position
+  // (before the first default neighbour that is already there), so a new widget lands where a fresh install puts it
   for (const w of WIDGETS) {
     if (placed.has(w.id)) continue;
     const el = document.getElementById(w.id);
-    if (el) colEl(w.col)?.appendChild(el);
+    const host = colEl(w.col);
+    if (!el || !host) continue;
+    const after = WIDGETS.slice(WIDGETS.indexOf(w) + 1).find((x) => x.col === w.col && document.getElementById(x.id)?.parentElement === host);
+    host.insertBefore(el, after ? document.getElementById(after.id) : null);
+    placed.add(w.id);
   }
   const hidden = new Set(layout?.hidden ?? WIDGETS.filter((w) => w.hidden).map((w) => w.id));
   for (const w of WIDGETS) document.getElementById(w.id)?.classList.toggle('w-off', hidden.has(w.id));
