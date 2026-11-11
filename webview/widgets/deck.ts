@@ -2,6 +2,7 @@ import type { AgentEvent, AgentSession, Deployment, InboxItem, MissionState, Pul
 import { agoEl, cmd, esc, fileLink, invalidate, setHtml, shortPath, ui } from '../core';
 import { renderSetup } from './inbox';
 import { celebration } from '../celebrate';
+import { afterConnectRender, connectBody, connectHead } from '../connect';
 
 /**
  * The full dashboard ("deck"): three columns.
@@ -285,13 +286,13 @@ function renderDeploysMini(s: MissionState) {
   const health = !s.deploys.length ? '' : failing ? '<span class="spill bad">Failing</span>' : running ? '<span class="spill vio">Deploying</span>' : latest.length ? '<span class="spill ok">● Healthy</span>' : '';
   setHtml(
     'h-d-deploys',
-    health + (s.deploys[0]?.consoleUrl ? viewAll(`data-url="${esc(s.deploys[0].consoleUrl)}"`) : '') + cmd('<i class="codicon codicon-add"></i>', 'agent36.connectDeploy', [], 'xs icon', 'Connect a platform (Netlify, Vercel, Render, CI)'),
+    health + (s.deploys[0]?.consoleUrl ? viewAll(`data-url="${esc(s.deploys[0].consoleUrl)}"`) : '') + '<button class="btn xs icon" data-connect="" title="Connect a platform (Netlify, Vercel, Render, CI)"><i class="codicon codicon-add"></i></button>',
   );
   const suggest = s.deploySuggest
-    ? `<div class="dep-suggest"><span>This repo has <code>${esc(s.deploySuggest.file)}</code>.</span>${cmd(`Connect ${esc(s.deploySuggest.name)}`, 'agent36.connectDeploy', [s.deploySuggest.id], 'xs primary')}</div>`
+    ? `<div class="dep-suggest"><span>This repo has <code>${esc(s.deploySuggest.file)}</code>.</span><button class="btn xs primary" data-connect="${esc(s.deploySuggest.id)}">Connect ${esc(s.deploySuggest.name)}</button></div>`
     : '';
   if (!s.deploys.length) {
-    setHtml('b-d-deploys', suggest || `<div class="empty sm">${cmd('Connect Vercel / Netlify / Render', 'agent36.connectDeploy', [], 'primary')}</div>`);
+    setHtml('b-d-deploys', suggest || `<div class="empty sm"><button class="btn primary" data-connect="">Connect Netlify / Vercel / Render</button></div>`);
     return;
   }
   // targets that have nothing to list say why (still checking, no runs yet), instead of an empty card
@@ -678,17 +679,17 @@ function usageHtml(u: UsageState | undefined) {
 // ─────────────────────────────────────────── popovers (usage · sessions · MCP)
 let popKind = '';
 
-export function openPop(kind: string, anchor: HTMLElement, s: MissionState) {
+export function openPop(kind: string, anchor: HTMLElement, s: MissionState, keepOpen = false) {
   const pop = document.getElementById('dpop');
   if (!pop) return;
-  if (popKind === kind && !pop.classList.contains('hidden')) return closePop();
+  if (!keepOpen && popKind === kind && !pop.classList.contains('hidden')) return closePop();
   popKind = kind;
   pop.dataset.kind = kind;
   pop.classList.remove('hidden');
   invalidatePop();
   renderPop(s);
   const r = anchor.getBoundingClientRect();
-  const w = Math.min(kind === 'mcp' ? 520 : 420, window.innerWidth - 24);
+  const w = Math.min(kind === 'mcp' || kind === 'connect' ? 500 : 420, window.innerWidth - 24);
   pop.style.width = `${w}px`;
   pop.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2))}px`;
   // fit the viewport: below the anchor when there is room, otherwise above it, never clipped
@@ -815,8 +816,10 @@ export function renderPop(s: MissionState) {
         ? `<i class="codicon codicon-robot"></i><b>Sessions</b><input id="sess-q" class="sess-q" placeholder="Search sessions…" autocomplete="off" />${cmd('<i class="codicon codicon-add"></i> New', 'agent36.newAgent', [], 'xs primary', 'Start a new agent session')}`
         : popKind === 'tools'
           ? '<i class="codicon codicon-layout-sidebar-right"></i><b>Open an agent</b><span class="dim tiny-h">opens beside the dashboard</span>'
-          : '<i class="codicon codicon-plug"></i><b>MCP servers</b>';
-  const body = popKind === 'usage' ? usageHtml(s.usage) : popKind === 'sessions' ? sessionsHtml(s) : popKind === 'tools' ? toolsHtml(s) : mcpHtml(s);
+          : popKind === 'connect'
+            ? connectHead()
+            : '<i class="codicon codicon-plug"></i><b>MCP servers</b>';
+  const body = popKind === 'usage' ? usageHtml(s.usage) : popKind === 'sessions' ? sessionsHtml(s) : popKind === 'tools' ? toolsHtml(s) : popKind === 'connect' ? connectBody(s) : mcpHtml(s);
   const h = document.getElementById('dpop-head');
   const b = document.getElementById('dpop-body');
   if (h && head !== lastHead) {
@@ -833,6 +836,7 @@ export function renderPop(s: MissionState) {
   if (b && body !== lastPop) {
     lastPop = body;
     b.innerHTML = body;
+    if (popKind === 'connect') afterConnectRender();
   }
 }
 

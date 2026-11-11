@@ -8,6 +8,8 @@ export interface Choice {
   id: string;
   label: string;
   detail?: string;
+  /** linked Git repository (owner/name), when the platform reports it */
+  repo?: string;
 }
 
 export interface TokenDeployProvider {
@@ -111,7 +113,7 @@ const netlify: TokenDeployProvider = {
   consoleUrl: 'https://app.netlify.com',
   async listProjects(token) {
     const sites: any[] = await http('https://api.netlify.com/api/v1/sites?per_page=100', { Authorization: `Bearer ${token}` });
-    return sites.map((s) => ({ id: s.id, label: s.name, detail: s.ssl_url || s.url }));
+    return sites.map((s) => ({ id: s.id, label: s.name, detail: s.ssl_url || s.url, repo: String(s.build_settings?.repo_path || s.build_settings?.repo_url || '').replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '') || undefined }));
   },
   async deployments(token, project) {
     const H = { Authorization: `Bearer ${token}` };

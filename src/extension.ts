@@ -578,6 +578,9 @@ class Controller implements vscode.Disposable {
 
   private async refreshDeploys() {
     this.state.deploySuggest = this.detectDeploy();
+    this.state.deployAuth = Object.fromEntries(
+      await Promise.all(Object.values(TOKEN_PROVIDERS).map(async (p) => [p.id, { saved: !!(await this.ctx.secrets.get(SECRET(p.id))), cli: !!p.cliToken?.() }] as const)),
+    );
     const targets = this.effectiveDeploys();
     this.state.deploys = await Promise.all(
       targets.map(async (d, i): Promise<DeployTarget> => {
@@ -647,6 +650,45 @@ class Controller implements vscode.Disposable {
     }
     if (this.root && pick.id !== 'gitlab') patchConfigFile(this.root, (j) => (j.git = { ...(j.git || {}), provider: pick.id }));
     this.reloadConfig();
+  }
+
+  /** Token verified in the connect popup, kept until the user picks a site (never sent back to the webview). */
+  private pendingToken = new Map<string, string>();
+
+  /** The dashboard's step-by-step "Connect Netlify / Vercel / Render" popup. */
+  private async deployConnect(m: Extract<WebviewMessage, { type: 'deployConnect' }>) {
+    const tp = TOKEN_PROVIDERS[m.provider];
+    const out = { type: 'deployConnect', op: m.op, provider: m.provider } as Record<string, unknown>;
+    if (!tp || !this.root) return { ...out, ok: false, error: this.root ? 'Unknown platform' : 'Open a folder first' };
+    if (m.op === 'verify') {
+      const token = (m.use === 'saved' ? await this.ctx.secrets.get(SECRET(tp.id)) : m.use === 'cli' ? tp.cliToken?.() : m.token?.trim()) || '';
+      if (!token) return { ...out, ok: false, error: 'No token' };
+      try {
+        const scopes = tp.listScopes ? await tp.listScopes(token) : [];
+        const projects = scopes.length > 1 ? [] : await tp.listProjects(token, scopes[0]?.id || undefined);
+        this.pendingToken.set(tp.id, token);
+        return { ...out, ok: true, scopes: scopes.length > 1 ? scopes : [], projects, repo: path.basename(this.root), remote: this.remote?.path };
+      } catch (e) {
+        const msg = errMsg(e);
+        return { ...out, ok: false, error: /401|403|unauthor|forbidden/i.test(msg) ? `${tp.name} didn't accept this token. Check you copied the whole token.` : msg };
+      }
+    }
+    const token = this.pendingToken.get(tp.id);
+    if (!token) return { ...out, ok: false, error: 'Verify the token first' };
+    if (m.op === 'projects') return { ...out, ok: true, projects: await tp.listProjects(token, m.scope || undefined), scope: m.scope };
+    // save: keep the token in SecretStorage, the site in .mission-control.json
+    await this.ctx.secrets.store(SECRET(tp.id), token);
+    this.pendingToken.delete(tp.id);
+    const entry: DeployConfig = { provider: tp.id as DeployConfig['provider'], label: m.project ? `${tp.name} · ${m.projectLabel ?? m.project}` : tp.name };
+    if (m.project) entry.project = m.project;
+    if (m.scope) entry.team = m.scope;
+    patchConfigFile(this.root, (j) => {
+      j.deploy = (Array.isArray(j.deploy) ? j.deploy : []).filter((d: any) => !(d.provider === entry.provider && (d.project ?? '') === (entry.project ?? '')));
+      j.deploy.push(entry);
+    });
+    this.reloadConfig();
+    void this.refreshDeploys().then(() => this.fire());
+    return { ...out, ok: true, label: entry.label };
   }
 
   private async connectDeploy(preset?: string) {
@@ -1420,6 +1462,9 @@ class Controller implements vscode.Disposable {
         this.state.deckLayout = m.layout;
         void this.ctx.globalState.update('agent36.deckLayout', m.layout ?? undefined);
         this.fire();
+        return;
+      case 'deployConnect':
+        void this.deployConnect(m).then(reply, (e) => reply({ type: 'deployConnect', op: m.op, provider: m.provider, ok: false, error: errMsg(e) }));
         return;
       case 'previewScan':
         void scanDevServers().then((found) => reply({ type: 'previewScan', found }));

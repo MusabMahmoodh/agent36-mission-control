@@ -368,6 +368,8 @@ export interface MissionState {
   deploys: DeployTarget[];
   /** A platform this repo looks deployed with (netlify.toml, vercel.json, render.yaml) that isn't connected yet. */
   deploySuggest?: { id: string; name: string; file: string };
+  /** Per token platform (netlify, vercel, render): a token is saved / the platform's CLI is logged in. */
+  deployAuth?: Record<string, { saved: boolean; cli: boolean }>;
   /** False until the first deployment refresh has finished. */
   deploysLoaded?: boolean;
   agents: {
@@ -415,6 +417,9 @@ export type WebviewMessage =
   | { type: 'setting'; key: 'sound'; value: boolean }
   | { type: 'deckLayout'; layout: DeckLayout | null }
   | { type: 'previewScan' }
+  | { type: 'deployConnect'; op: 'verify'; provider: string; token?: string; use?: 'saved' | 'cli' }
+  | { type: 'deployConnect'; op: 'projects'; provider: string; scope?: string }
+  | { type: 'deployConnect'; op: 'save'; provider: string; project?: string; projectLabel?: string; scope?: string }
   | { type: 'previewUrl'; url: string }
   | { type: 'disk'; force?: boolean }
   | { type: 'todo'; op: 'add' | 'toggle' | 'remove'; id?: string; text?: string }
