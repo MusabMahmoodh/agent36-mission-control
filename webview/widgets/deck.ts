@@ -1,6 +1,7 @@
 import type { AgentEvent, AgentSession, Deployment, InboxItem, MissionState, PullRequest, UsageState } from '../../src/shared/types';
 import { agoEl, cmd, esc, fileLink, invalidate, setHtml, shortPath, ui } from '../core';
 import { renderSetup } from './inbox';
+import { celebration } from '../celebrate';
 
 /**
  * The full dashboard ("deck"): three columns.
@@ -10,18 +11,22 @@ import { renderSetup } from './inbox';
  */
 
 // ─────────────────────────────────────────── shell
+/** The expand button every widget carries: that widget takes the whole dashboard, Esc brings it back. */
+export const expandBtn = (id: string) =>
+  `<button class="btn icon xs w-expand" data-focus="${id}" title="Expand this widget (Esc shrinks it back)"><i class="codicon codicon-screen-full"></i><i class="codicon codicon-screen-normal"></i></button>`;
+
 const card = (id: string, ico: string, title: string, extra = '', cls = '') =>
   `<section class="card dk ${cls}" id="${id}">
-    <div class="card-head"><span class="ico">${ico}</span><h2>${title}</h2><div class="head-extra" id="h-${id}">${extra}</div></div>
+    <div class="card-head"><span class="ico">${ico}</span><h2>${title}</h2><div class="head-extra" id="h-${id}">${extra}</div>${expandBtn(id)}</div>
     <div class="card-body" id="b-${id}"></div>
   </section>`;
 
 export function deckShell(codeCard: string) {
   return `<div class="deck3">
     <aside class="colL">
+      ${card('d-sys', '<i class="codicon codicon-pulse"></i>', 'System')}
       ${card('d-git', '<i class="codicon codicon-source-control"></i>', 'Git')}
       ${card('d-deploys', '<i class="codicon codicon-rocket"></i>', 'Deployments')}
-      ${card('d-sys', '<i class="codicon codicon-pulse"></i>', 'System')}
       ${card('rail', '<i class="codicon codicon-bell"></i>', 'Notifications', '', 'bell-card')}
       ${card('d-todo', '<i class="codicon codicon-checklist"></i>', 'Todo')}
     </aside>
@@ -32,13 +37,13 @@ export function deckShell(codeCard: string) {
         <div class="tiles" id="kpis"></div>
       </section>
       <div id="cmdslot"></div>
-      ${card('d-sessions', '<i class="codicon codicon-history"></i>', 'Sessions', '<input id="sess-q2" class="sess-q" placeholder="Search sessions…" autocomplete="off" />')}
-    </main>
-    <aside class="colR">
       <section class="card dk agentx" id="d-agent">
         <div class="ax-tabs" id="ax-tabs"></div>
         <div class="card-body" id="b-d-agent"></div>
       </section>
+      ${card('d-sessions', '<i class="codicon codicon-history"></i>', 'Sessions', '<input id="sess-q2" class="sess-q" placeholder="Search sessions…" autocomplete="off" />')}
+    </main>
+    <aside class="colR">
       ${codeCard}
     </aside>
   </div>
@@ -389,6 +394,9 @@ function toastText(e: AgentEvent) {
 
 /** Toasts above a robot: what it is doing now, and the step before. */
 export function toasts(a: AgentSession) {
+  const party = celebration(a.id);
+  if (party)
+    return `<div class="toast now done" data-sel="${esc(a.id)}" title="${esc(party.msg)}"><i class="codicon codicon-pass-filled"></i><b>Done</b><span>${esc(party.msg.slice(0, 90) || 'Task finished')}</span></div>`;
   if (a.status === 'waiting')
     return `<div class="toast warn" data-sel="${esc(a.id)}"><i class="codicon codicon-bell-dot"></i><span>${esc((a.statusNote || 'Needs you').slice(0, 48))}</span></div>`;
   if (a.status !== 'working') return '';
@@ -405,6 +413,7 @@ export function toasts(a: AgentSession) {
 
 const ZZ = '<div class="zz"><i>z</i><i>z</i><i>z</i></div>';
 const SPARKS = '<div class="sparks"><i></i><i></i><i></i><i></i><i></i></div>';
+const CONFETTI = `<div class="confetti">${'<i></i>'.repeat(14)}</div>`;
 
 /**
  * One robot. The slot's markup is rebuilt only when a different agent (or a different status) takes it;
@@ -419,23 +428,26 @@ function robotHtml(a: AgentSession | undefined, i: number) {
       ${robotSvg('sleep')}${ZZ}
       <div class="bot-label"><b>Free slot</b><span>${cmd('＋ Launch', 'agent36.newAgent', [], 'xs')}</span></div>
     </div>`;
-  const state = a.status === 'working' ? 'work' : a.status === 'waiting' ? 'waiting' : 'sleep';
-  return `<div class="rbt ${a.status} ${mid}" style="--bot:${hue(a.id)}" data-sel="${esc(a.id)}">
+  const party = !!celebration(a.id);
+  const state = party ? 'work' : a.status === 'working' ? 'work' : a.status === 'waiting' ? 'waiting' : 'sleep';
+  return `<div class="rbt ${a.status} ${party ? 'celebrate' : ''} ${mid}" style="--bot:${hue(a.id)}" data-sel="${esc(a.id)}">
       <div class="toasts" id="rbt-${i}-toasts"></div>
       ${robotSvg(state)}
-      ${a.status === 'idle' ? ZZ : ''}${a.status === 'working' ? SPARKS : ''}
+      ${party ? CONFETTI : a.status === 'idle' ? ZZ : ''}${a.status === 'working' ? SPARKS : ''}
       <div class="bot-label" id="rbt-${i}-label"></div>
     </div>`;
 }
 
 function renderStage(s: MissionState) {
-  const list = activeSessions(s).filter((x) => x.status !== 'done').slice(0, 3);
+  // a robot that just finished stays on stage while it celebrates
+  const list = activeSessions(s).filter((x) => x.status !== 'done' || celebration(x.id)).slice(0, 3);
   const working = s.agents.sessions.filter((x) => x.status === 'working').length;
   const waiting = s.agents.sessions.filter((x) => x.status === 'waiting').length;
   setHtml(
     'hero-top',
     `<h2 class="hero-h"><i class="codicon codicon-robot"></i> Agents</h2><span class="live-chip ${working ? 'on' : ''}"><i></i>${working ? `Live · ${working} agent${working > 1 ? 's' : ''} working` : waiting ? `${waiting} agent${waiting > 1 ? 's' : ''} waiting for you` : 'Standing by'}</span>
-     <span class="rt-chip"><span class="eq"><i></i><i></i><i></i><i></i></span>${s.agents.hooksLive ? 'Real-time' : 'Transcripts'}</span>`,
+     <a class="lnk snd ${s.sound === false ? 'off' : ''}" data-sound="${s.sound === false ? 1 : 0}" title="${s.sound === false ? 'Sounds off: click to chime when an agent finishes' : 'Sounds on: a chime when an agent finishes, a ping when one needs you'}"><i class="codicon codicon-${s.sound === false ? 'mute' : 'unmute'}"></i></a>
+     <span class="rt-chip"><span class="eq"><i></i><i></i><i></i><i></i></span>${s.agents.hooksLive ? 'Real-time' : 'Transcripts'}</span>${expandBtn('hero')}`,
   );
   // pad with sleeping placeholders so the stage always has a cast of three
   const cast: (AgentSession | undefined)[] = [...list];
@@ -446,7 +458,7 @@ function renderStage(s: MissionState) {
   order.forEach((a, i) => {
     const slot = document.getElementById(`slot-${i}`);
     if (!slot) return;
-    const key = a ? `${a.id}|${a.status}` : 'ghost';
+    const key = a ? `${a.id}|${a.status}|${celebration(a.id) ? 'party' : ''}` : 'ghost';
     if (slot.dataset.key !== key) {
       slot.dataset.key = key;
       invalidate(`rbt-${i}-toasts`, `rbt-${i}-label`);
@@ -456,7 +468,7 @@ function renderStage(s: MissionState) {
     setHtml(`rbt-${i}-toasts`, toasts(a));
     setHtml(
       `rbt-${i}-label`,
-      `<b title="${esc(a.title)}">${esc(a.title)}</b><span>${a.status === 'working' ? 'working' : a.status === 'waiting' ? 'needs you' : 'idle'} · ${a.filesTouched.length} file${a.filesTouched.length === 1 ? '' : 's'}</span>`,
+      `<b title="${esc(a.title)}">${esc(a.title)}</b><span>${celebration(a.id) ? '<b class="ok">done ✓</b>' : a.status === 'working' ? 'working' : a.status === 'waiting' ? 'needs you' : 'idle'} · ${a.filesTouched.length} file${a.filesTouched.length === 1 ? '' : 's'}</span>`,
     );
   });
 }
@@ -548,6 +560,8 @@ function liveView(a: AgentSession, s: MissionState) {
   return `<div class="lv lv-think"><div class="orbs"><i></i><i></i><i></i></div><div><b>${ev.kind === 'task' ? 'Planning' : `Using ${esc(ev.tool)}`}</b><p class="mono">${esc(ev.target.slice(0, 90))}</p></div></div>`;
 }
 
+const AXT_NEW = `<button class="btn xs icon axt-new" data-pop="sessions" title="Sessions: pick one or start a new agent"><i class="codicon codicon-add"></i></button>${expandBtn('d-agent')}`;
+
 function renderAgent(s: MissionState) {
   const list = activeSessions(s);
   const a = selected(s);
@@ -557,8 +571,8 @@ function renderAgent(s: MissionState) {
       ? list
           .slice(0, 5)
           .map((x) => `<a class="axt ${x.id === a?.id ? 'on' : ''} ${x.status}" data-sel="${esc(x.id)}" style="--bot:${hue(x.id)}" title="${esc(x.title)}"><span class="g">${glyph(x.id)}</span>${esc(x.title.length > 18 ? x.title.slice(0, 17) + '…' : x.title)}</a>`)
-          .join('') + cmd('<i class="codicon codicon-add"></i>', 'agent36.newAgent', [], 'xs icon axt-new', 'Launch an agent')
-      : `<span class="axt on">Agents</span>${cmd('<i class="codicon codicon-add"></i>', 'agent36.newAgent', [], 'xs icon axt-new', 'Launch an agent')}`,
+          .join('') + AXT_NEW
+      : `<span class="axt on">Agents</span>${AXT_NEW}`,
   );
   if (!a) {
     setHtml(
@@ -793,7 +807,7 @@ export function renderPop(s: MissionState) {
     popKind === 'usage'
       ? '<i class="codicon codicon-dashboard"></i><b>Claude usage</b>'
       : popKind === 'sessions'
-        ? `<i class="codicon codicon-robot"></i><b>Sessions</b><input id="sess-q" class="sess-q" placeholder="Search sessions…" autocomplete="off" />${cmd('<i class="codicon codicon-add"></i>', 'agent36.newAgent', [], 'xs icon', 'Launch an agent')}`
+        ? `<i class="codicon codicon-robot"></i><b>Sessions</b><input id="sess-q" class="sess-q" placeholder="Search sessions…" autocomplete="off" />${cmd('<i class="codicon codicon-add"></i> New', 'agent36.newAgent', [], 'xs primary', 'Start a new agent session')}`
         : popKind === 'tools'
           ? '<i class="codicon codicon-layout-sidebar-right"></i><b>Open an agent</b><span class="dim tiny-h">opens beside the dashboard</span>'
           : '<i class="codicon codicon-plug"></i><b>MCP servers</b>';

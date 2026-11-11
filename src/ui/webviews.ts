@@ -89,11 +89,25 @@ export class DashboardPanel implements vscode.Disposable {
     // A hidden panel (another tab in front) gets no state traffic: nothing to serialise, nothing for
     // the webview to draw. It tells the webview to pause its timers, and catches up when revealed.
     let stale = false;
+    let lastStatus = new Map(getState().agents.sessions.map((a) => [a.id, a.status] as const));
     this.disposables.push(
       panel.webview.onDidReceiveMessage((m: WebviewMessage) => (m.type === 'ready' ? this.sync.post(getState(), true) : onMessage(m, (x) => void panel.webview.postMessage(x)))),
       onState((s) => {
+        // agents that just finished / started needing you: while hidden the panel gets no state,
+        // but it still plays the chime (the robot celebrates when the tab is shown again)
+        const done: string[] = [];
+        const needs: string[] = [];
+        for (const a of s.agents.sessions) {
+          const before = lastStatus.get(a.id);
+          if (before === 'working' && (a.status === 'idle' || a.status === 'done') && !a.bgTasks) done.push(a.id);
+          else if (before && before !== 'waiting' && a.status === 'waiting') needs.push(a.id);
+        }
+        lastStatus = new Map(s.agents.sessions.map((a) => [a.id, a.status] as const));
         if (panel.visible) this.sync.post(s);
-        else stale = true;
+        else {
+          stale = true;
+          if (s.sound !== false && (done.length || needs.length)) void panel.webview.postMessage({ type: 'sound', done, needs });
+        }
       }),
       panel.onDidChangeViewState(() => {
         this.post({ type: 'visibility', visible: panel.visible });

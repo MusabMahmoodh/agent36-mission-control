@@ -358,6 +358,8 @@ export interface MissionState {
   system?: SystemState;
   /** Minutes between break reminders (0 = off). */
   breakEvery: number;
+  /** Chime when an agent finishes, ping when one needs you (agent36.sound). */
+  sound?: boolean;
   /** User's widget arrangement for the full dashboard (null = default). */
   deckLayout?: DeckLayout | null;
   /** Last URL shown in the Preview widget for this workspace. */
@@ -406,6 +408,7 @@ export type WebviewMessage =
   | { type: 'listDir'; path?: string; q?: string }
   | { type: 'insights' }
   | { type: 'setting'; key: 'break.remindEvery' | 'break.minutes'; value: number }
+  | { type: 'setting'; key: 'sound'; value: boolean }
   | { type: 'deckLayout'; layout: DeckLayout | null }
   | { type: 'previewScan' }
   | { type: 'previewUrl'; url: string }

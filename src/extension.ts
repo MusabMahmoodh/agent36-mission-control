@@ -92,6 +92,7 @@ class Controller implements vscode.Disposable {
       snoozedUntil: ctx.workspaceState.get<number>('agent36.snoozedUntil', 0),
       nextBreakIn: 0,
       breakEvery: Math.max(0, vscode.workspace.getConfiguration('agent36').get<number>('break.remindEvery', 50)),
+      sound: vscode.workspace.getConfiguration('agent36').get<boolean>('sound', true),
       deckLayout: ctx.globalState.get('agent36.deckLayout') ?? null,
       previewUrl: ctx.workspaceState.get<string>('agent36.previewUrl'),
       todos: ctx.workspaceState.get<TodoItem[]>('agent36.todos', []),
@@ -322,6 +323,7 @@ class Controller implements vscode.Disposable {
     this.cfg = loadConfig(this.root);
     this.state.layout = this.cfg.layout;
     this.state.breakEvery = this.breakEvery();
+    this.state.sound = vscode.workspace.getConfiguration('agent36').get<boolean>('sound', true);
     this.fire();
     void this.refreshRemote();
   }
@@ -1353,6 +1355,13 @@ class Controller implements vscode.Disposable {
         return;
       }
       case 'setting': {
+        if (m.key === 'sound') {
+          void vscode.workspace.getConfiguration('agent36').update('sound', !!m.value, vscode.ConfigurationTarget.Global).then(() => {
+            this.state.sound = !!m.value;
+            this.fire();
+          });
+          return;
+        }
         if (m.key !== 'break.remindEvery' && m.key !== 'break.minutes') return;
         const v = Math.max(m.key === 'break.minutes' ? 1 : 0, Math.min(m.key === 'break.minutes' ? 240 : 600, Math.round(Number(m.value) || 0)));
         void vscode.workspace.getConfiguration('agent36').update(m.key, v, vscode.ConfigurationTarget.Global).then(() => {

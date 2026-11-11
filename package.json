@@ -457,6 +457,11 @@
           "default": 50,
           "minimum": 0,
           "description": "Suggest a break after this many minutes of focus (0 turns reminders off). The status bar shows the countdown."
+        },
+        "agent36.sound": {
+          "type": "boolean",
+          "default": true,
+          "description": "Play a short chime when an agent finishes a task (its robot waves with the result), and a soft ping when an agent needs you."
         }
       }
     },

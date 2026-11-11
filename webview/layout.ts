@@ -7,16 +7,19 @@ import { esc, post } from './core';
  */
 
 type Col = 'L' | 'C' | 'R';
-export const WIDGETS: { id: string; label: string; icon: string; col: Col }[] = [
+// Default arrangement (fresh install): left = system · git · deployments · notifications,
+// center = agents · command bar · the selected agent's work, right = files. Todo and the Sessions
+// list start hidden (sessions live behind the + in the agent panel); Customize layout shows them.
+export const WIDGETS: { id: string; label: string; icon: string; col: Col; hidden?: boolean }[] = [
+  { id: 'd-sys', label: 'System', icon: 'pulse', col: 'L' },
   { id: 'd-git', label: 'Git', icon: 'source-control', col: 'L' },
   { id: 'd-deploys', label: 'Deployments', icon: 'rocket', col: 'L' },
-  { id: 'd-sys', label: 'System', icon: 'pulse', col: 'L' },
   { id: 'rail', label: 'Notifications', icon: 'bell', col: 'L' },
-  { id: 'd-todo', label: 'Todo', icon: 'checklist', col: 'L' },
+  { id: 'd-todo', label: 'Todo', icon: 'checklist', col: 'L', hidden: true },
   { id: 'hero', label: 'Agents', icon: 'robot', col: 'C' },
   { id: 'cmdbar', label: 'Command bar', icon: 'sparkle', col: 'C' },
-  { id: 'd-sessions', label: 'Sessions', icon: 'history', col: 'C' },
-  { id: 'd-agent', label: 'Agent detail', icon: 'debug-console', col: 'R' },
+  { id: 'd-agent', label: 'Agent detail', icon: 'debug-console', col: 'C' },
+  { id: 'd-sessions', label: 'Sessions', icon: 'history', col: 'C', hidden: true },
   { id: 'w-code', label: 'Codebase', icon: 'list-tree', col: 'R' },
 ];
 const COLS: Record<Col, string> = { L: 'colL', C: 'colC', R: 'colR' };
@@ -54,7 +57,7 @@ export function syncLayout(layout: DeckLayout | null | undefined, force = false)
     const el = document.getElementById(w.id);
     if (el) colEl(w.col)?.appendChild(el);
   }
-  const hidden = new Set(layout?.hidden ?? []);
+  const hidden = new Set(layout?.hidden ?? WIDGETS.filter((w) => w.hidden).map((w) => w.id));
   for (const w of WIDGETS) document.getElementById(w.id)?.classList.toggle('w-off', hidden.has(w.id));
   decorate();
 }

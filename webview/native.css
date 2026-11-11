@@ -252,8 +252,8 @@ body[data-theme='vscode'] .dsel:focus { border-color: var(--vscode-focusBorder);
 body[data-theme='vscode'] .psess:hover { background: var(--vscode-list-hoverBackground); }
 body[data-theme='vscode'] .tile[data-pop]:hover { border-color: var(--vscode-focusBorder); }
 body[data-theme='vscode'] .rot-dots i.on { background: var(--vscode-progressBar-background); }
-body[data-theme='vscode'] .w-code.full { background: var(--vscode-editor-background); }
-body[data-theme='vscode'] .code-toggle.blink { color: var(--vscode-focusBorder); }
+body[data-theme='vscode'] .w-full { background: var(--vscode-editor-background); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36)); }
+body[data-theme='vscode'] .w-full .w-expand { color: var(--vscode-focusBorder); }
 body[data-theme='vscode'] .hot-bar i { background: linear-gradient(90deg, color-mix(in srgb, var(--vscode-charts-yellow) 60%, transparent), var(--vscode-charts-red)); }
 body[data-theme='vscode'] .lbar i, body[data-theme='vscode'] .dg-bar i, body[data-theme='vscode'] .dg-ib i { background: var(--vscode-charts-blue); }
 body[data-theme='vscode'] .ins { border-radius: 4px; }

@@ -9,7 +9,8 @@ import { onInsights, rescanDisk } from './widgets/insights';
 import { breakPopover, syncBreak } from './breakfx';
 import { closePop, deckShell, openPop, renderDeck, renderPop, renderSessionsCard, setSessionQuery, tickClocks, tickRotation, touchGit } from './widgets/deck';
 import { syncNative } from './native';
-import { isCodeFull, setCodeFull } from './codefocus';
+import { chime, hiddenSound, observeAgents, setCelebrateRedraw } from './celebrate';
+import { focusedWidget, isCodeFull, setCodeFull, setFocus, toggleFocus } from './codefocus';
 import { isEditing, resetLayout, syncLayout, toggleEdit, toggleWidget } from './layout';
 import { go as pvGo, isPreview, onPreviewMessage, previewShell, reloadFrame, renderPreview, scan as pvScan, setPreview } from './preview';
 
@@ -34,7 +35,7 @@ const SHORTCUTS: [string, string][] = [
 
 // ─────────────────────────────────────────── shell
 const CODE_CARD = `<section class="card w-code" id="w-code">
-  <div class="card-head"><span class="ico"><i class="codicon codicon-list-tree"></i></span><h2>Codebase</h2><div class="head-extra" id="h-code"></div><button class="btn icon code-toggle" id="code-toggle" data-code-toggle="1" title="Expand the codebase"><i class="codicon codicon-screen-full"></i></button></div>
+  <div class="card-head"><span class="ico"><i class="codicon codicon-list-tree"></i></span><h2>Codebase</h2><div class="head-extra" id="h-code"></div><button class="btn icon xs w-expand" data-focus="w-code" title="Expand this widget (Esc shrinks it back)"><i class="codicon codicon-screen-full"></i><i class="codicon codicon-screen-normal"></i></button></div>
   <div class="code-tools"><input id="code-q" placeholder="⌕ Filter folders & files…" value="${esc(ui.q)}" /><div class="tsum" id="s-code"></div></div>
   <div class="code-main"><div class="card-body" id="b-code"></div></div>
 </section>`;
@@ -184,6 +185,12 @@ let dirtyAll = true;
 let booted = false;
 
 /** Draw the UI. `force` (the default for direct calls) redraws every widget; the frame loop passes false. */
+// a celebration ended: redraw the agents (the robot goes back to idle, or leaves the stage)
+setCelebrateRedraw(() => {
+  dirty.add('agents');
+  scheduleRender();
+});
+
 function render(force = true) {
   if (!S) return;
   const changed: ReadonlySet<string> | null = force || dirtyAll ? null : dirty;
@@ -293,13 +300,17 @@ window.addEventListener('message', (e) => {
       invalidateCode();
       if (S) renderCode(S);
     });
+  } else if (m?.type === 'sound') {
+    hiddenSound(m);
   } else if (m?.type === 'patch') {
     S = (m.full || !S ? { ...(S ?? {}), ...m.patch } : { ...S, ...m.patch }) as MissionState;
+    if (MODE === 'full' && m.patch?.agents) observeAgents(S);
     if (m.full) dirtyAll = true;
     else for (const k of Object.keys(m.patch ?? {})) dirty.add(k);
     scheduleRender();
   } else if (m?.type === 'state') {
     S = m.state as MissionState;
+    if (MODE === 'full') observeAgents(S);
     scheduleRender(true);
   }
 });
@@ -309,7 +320,7 @@ const toggleHelp = (show?: boolean) => document.getElementById('help')?.classLis
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement | SVGElement>(
-    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-code-toggle],[data-disk-rescan],[data-w-toggle],[data-layout-edit],[data-layout-reset],[data-pv],[data-pv-reload],[data-pv-auto],[data-pv-ext],[data-pv-exit],[data-pv-dev],[data-pv-go],[data-pv-scan]',
+    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-sound],[data-focus],[data-disk-rescan],[data-w-toggle],[data-layout-edit],[data-layout-reset],[data-pv],[data-pv-reload],[data-pv-auto],[data-pv-ext],[data-pv-exit],[data-pv-dev],[data-pv-go],[data-pv-scan]',
   );
   // clicks outside a dropdown / popover close it
   const pop = document.getElementById('npop');
@@ -325,7 +336,12 @@ document.addEventListener('click', (e) => {
   if (d.cmd) post({ type: 'run', command: d.cmd, args: JSON.parse(d.args || '[]') });
   else if (d.url) post({ type: 'openUrl', url: d.url });
   else if (d.file) post({ type: 'openFile', path: d.file }); // native VS Code editor
-  else if (d.codeToggle) setCodeFull(!isCodeFull());
+  else if (d.sound !== undefined) {
+    const on = d.sound === '1';
+    post({ type: 'setting', key: 'sound', value: on });
+    if (on) chime(); // a preview of the sound
+  }
+  else if (d.focus) toggleFocus(d.focus);
   else if (d.diskRescan) rescanDisk();
   else if (d.wToggle) toggleWidget(d.wToggle);
   else if (d.layoutEdit !== undefined) {
@@ -496,7 +512,7 @@ document.addEventListener('keydown', (e) => {
     toggleHelp(false);
     document.getElementById('npop')?.classList.add('hidden');
     closePop();
-    if (isCodeFull() && !typing) setCodeFull(false);
+    if (focusedWidget() && !typing) setFocus(null);
     else if (isEditing()) toggleEdit(false);
     else if (isPreview() && !typing) {
       setPreview(false);
