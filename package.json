@@ -2,7 +2,7 @@
   "name": "agent36-mission-control",
   "displayName": "Agent36 Mission Control",
   "description": "Agent-first cockpit for VS Code: an inbox for CI/deploy failures and agents that need you, one-click 'fix with agent', live agent activity, PRs, deployments and a living architecture tree — with a futuristic neon theme.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "agent36",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -444,6 +444,24 @@
           "default": 50,
           "minimum": 0,
           "description": "Suggest a break after this many minutes of focus (0 turns reminders off). The status bar shows the countdown."
+        },
+        "agent36.usage.sessionTokens": {
+          "type": "number",
+          "default": 10000000,
+          "minimum": 1,
+          "description": "Token budget for one 5-hour Claude window (input + output + cache writes). Drives the Usage bars; set it to what your plan allows."
+        },
+        "agent36.usage.weeklyTokens": {
+          "type": "number",
+          "default": 150000000,
+          "minimum": 1,
+          "description": "Token budget for 7 days across all models."
+        },
+        "agent36.usage.weeklyPremiumTokens": {
+          "type": "number",
+          "default": 100000000,
+          "minimum": 1,
+          "description": "Token budget for 7 days on premium models (Opus / Fable)."
         }
       }
     },

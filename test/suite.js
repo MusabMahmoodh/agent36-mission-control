@@ -109,5 +109,12 @@ exports.run = async function () {
   await vscode.commands.executeCommand('agent36.endBreak');
   await wait(400);
   assert.strictEqual(api.getState().breakTime, undefined, 'break ended');
+
+  // deck data: personal todos, usage from local transcripts, agent plan fields
+  const s4 = api.getState();
+  assert.ok(Array.isArray(s4.todos), 'todos list');
+  assert.ok(s4.usage && s4.usage.limits.session > 0 && s4.usage.daily.length === 7, 'usage computed');
+  console.log('usage:', JSON.stringify({ available: s4.usage.available, session: s4.usage.session, week: s4.usage.week, label: s4.usage.premiumLabel }));
+  console.log('spark:', JSON.stringify(s4.agents.sessions.find((x) => x.id === 'test-hook-session-2')?.spark?.slice(-3)));
   console.log('ALL INTEGRATION CHECKS PASSED');
 };

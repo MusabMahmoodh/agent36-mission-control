@@ -6,6 +6,7 @@ import { renderDeploys, renderPRs } from './widgets/delivery';
 import { renderInbox, renderNotifCenter } from './widgets/inbox';
 import { onDirListing } from './widgets/files';
 import { breakPopover, syncBreak } from './breakfx';
+import { deckShell, renderDeck, tickClocks } from './widgets/deck';
 
 const app = document.getElementById('app')!;
 let S: MissionState | undefined;
@@ -27,7 +28,49 @@ const SHORTCUTS: [string, string][] = [
 ];
 
 // ─────────────────────────────────────────── shell
+const CODE_CARD = `<section class="card w-code" id="w-code">
+  <div class="card-head"><span class="ico">⌬</span><h2>Codebase</h2><div class="head-extra" id="h-code"></div></div>
+  <div class="code-tools"><input id="code-q" placeholder="⌕ Filter folders & files…" value="${esc(ui.q)}" /><div class="tsum" id="s-code"></div></div>
+  <div class="card-body" id="b-code"></div>
+</section>`;
+
+function cmdbar() {
+  return `<form class="cmdbar" id="cmdbar" autocomplete="off">
+      <span class="cb-spark">✦</span>
+      <input id="cb-input" placeholder="${MODE === 'compact' ? 'Ask an agent…' : 'Describe a task — an agent takes it from here…   ( / to focus )'}" />
+      <select id="cb-mode" title="Where the agent runs">
+        <option value="tab">Claude tab</option><option value="terminal">Terminal</option><option value="worktree">Worktree</option>
+      </select>
+      <button class="btn primary" type="submit">Launch ⏎</button>
+    </form>`;
+}
+
 function shell() {
+  if (MODE === 'full') {
+    app.innerHTML = `
+    <header class="hud">
+      <div class="brand">
+        <div class="logo"><span></span></div>
+        <div>
+          <div class="brand-title">MISSION CONTROL</div>
+          <div class="brand-sub" id="sub"></div>
+        </div>
+      </div>
+      <div class="hud-actions" id="actions"></div>
+    </header>
+    ${deckShell(CODE_CARD)}
+    ${breakPopover()}
+    <footer class="foot" id="foot"></footer>
+    <div class="help hidden" id="help">
+      <div class="help-card">
+        <div class="help-h">Keyboard <a class="lnk" data-help="0">✕</a></div>
+        ${SHORTCUTS.map(([k, d]) => `<div class="help-row"><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join('')}
+        <div class="help-foot dim">Everything is also in the Command Palette under “Agent36”.</div>
+      </div>
+    </div>`;
+    document.getElementById('cmdslot')!.outerHTML = cmdbar();
+    return;
+  }
   app.innerHTML = `
     <header class="hud">
       <div class="brand">
@@ -39,17 +82,9 @@ function shell() {
       </div>
       <div class="hud-actions" id="actions"></div>
     </header>
-    <form class="cmdbar" id="cmdbar" autocomplete="off">
-      <span class="cb-spark">✦</span>
-      <input id="cb-input" placeholder="${MODE === 'compact' ? 'Ask an agent…' : 'Describe a task — an agent takes it from here…   ( / to focus )'}" />
-      <select id="cb-mode" title="Where the agent runs">
-        <option value="tab">Claude tab</option><option value="terminal">Terminal</option><option value="worktree">Worktree</option>
-      </select>
-      <button class="btn primary" type="submit">Launch ⏎</button>
-    </form>
+    ${cmdbar()}
     <section class="kpis" id="kpis"></section>
-    ${MODE === 'full' ? `<div class="deck"><main class="grid full" id="grid"></main><aside class="rail" id="rail">${railCard()}</aside></div>` : `<main class="grid ${MODE}" id="grid"></main>`}
-    ${MODE === 'full' ? breakPopover() : ''}
+    <main class="grid ${MODE}" id="grid"></main>
     <footer class="foot" id="foot"></footer>
     <div class="help hidden" id="help">
       <div class="help-card">
@@ -60,12 +95,6 @@ function shell() {
     </div>`;
 }
 
-function railCard() {
-  return `<section class="card w-inbox" id="w-inbox">
-    <div class="card-head"><span class="ico bell-ico">🔔</span><h2>Notifications</h2><div class="head-extra" id="h-inbox"></div></div>
-    <div class="card-body" id="b-inbox"></div>
-  </section>`;
-}
 
 function ensureWidgets(layout: string[]) {
   const grid = document.getElementById('grid')!;
@@ -123,6 +152,7 @@ function renderHeader(s: MissionState) {
   const agentFiles = s.files.filter((f) => f.byAgent).length;
   const unreadErr = s.inbox.filter((i) => !i.read && i.severity === 'error').length;
 
+  if (MODE === 'full') return; // the deck draws its own tiles
   const kpi = (label: string, value: string, sub: string, tone: string, attrs = '') =>
     `<div class="kpi ${tone}" ${attrs}><div class="kpi-label">${label}</div><div class="kpi-value">${value}</div><div class="kpi-sub">${sub}</div></div>`;
   setHtml(
@@ -150,16 +180,21 @@ function render() {
     invalidateAll();
     return;
   }
-  if (!document.getElementById('grid')) shell();
+  if (!document.getElementById(MODE === 'full' ? 'kpis' : 'grid')) shell();
   const sel = document.getElementById('cb-mode') as HTMLSelectElement | null;
   if (sel && !sel.dataset.init) {
     sel.dataset.init = '1';
     sel.value = S.claudeInstalled ? ui.cbMode : ui.cbMode === 'tab' ? 'terminal' : ui.cbMode;
   }
-  ensureWidgets(S.layout);
-  renderHeader(S);
-  for (const w of S.layout) if (RENDER[w] && document.getElementById(`b-${w}`)) RENDER[w](S);
-  if (MODE === 'full' && !S.layout.includes('inbox')) renderInbox(S);
+  if (MODE === 'full') {
+    renderHeader(S);
+    renderDeck(S);
+    renderCode(S);
+  } else {
+    ensureWidgets(S.layout);
+    renderHeader(S);
+    for (const w of S.layout) if (RENDER[w] && document.getElementById(`b-${w}`)) RENDER[w](S);
+  }
   syncBreak(S);
   setHtml('foot', `<span class="dot ok"></span> telemetry ${ago(S.updatedAt) === 'now' ? 'live' : ago(S.updatedAt)} · ${S.agents.hooksInstalled ? (S.agents.hooksLive ? 'live hooks' : 'hooks installed') : 'transcript mode'} · theme ${esc(S.theme)} · press ? for shortcuts`);
 }
@@ -196,7 +231,7 @@ const toggleHelp = (show?: boolean) => document.getElementById('help')?.classLis
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement | SVGElement>(
-    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen]',
+    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll]',
   );
   if (!el) {
     if ((e.target as Element).id === 'help') toggleHelp(false);
@@ -225,6 +260,15 @@ document.addEventListener('click', (e) => {
     } else post({ type: 'run', command: 'agent36.openNotifications' });
   }
   else if (d.help !== undefined) toggleHelp(d.help === '1');
+  else if (d.todo) post({ type: 'todo', op: d.todo as 'toggle', id: d.id });
+  else if (d.todoAgent) post({ type: 'launch', prompt: d.todoAgent, mode: ui.cbMode });
+  else if (d.todoFocus) (document.getElementById('todo-input') as HTMLInputElement | null)?.focus();
+  else if (d.scroll) document.getElementById(d.scroll)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  else if (d.sel) {
+    ui.sel = d.sel;
+    saveUi();
+    render();
+  }
   else {
     if (d.filter) ui.filter = d.filter;
     else if (d.toggle !== undefined) ui.open[d.toggle] = d.open !== '1';
@@ -242,6 +286,13 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('submit', (e) => {
   const form = e.target as HTMLFormElement;
+  if (form.id === 'todo-form') {
+    e.preventDefault();
+    const t = document.getElementById('todo-input') as HTMLInputElement;
+    if (t.value.trim()) post({ type: 'todo', op: 'add', text: t.value });
+    t.value = '';
+    return;
+  }
   if (form.id !== 'cmdbar') return;
   e.preventDefault();
   const input = document.getElementById('cb-input') as HTMLInputElement;
@@ -291,4 +342,5 @@ document.addEventListener('keydown', (e) => {
 });
 
 setInterval(render, 20000); // refresh relative times
+setInterval(tickClocks, 1000);
 post({ type: 'ready' });

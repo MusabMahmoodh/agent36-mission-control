@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { BreakFx, BreakState, DirListing } from './shared/types';
+import type { BreakFx, BreakState, DirListing, TodoItem } from './shared/types';
 import type { DeployTarget, FileActivity, InboxAction, InboxItem, MissionState, WebviewMessage } from './shared/types';
 import { Inbox } from './inbox';
 import { CONFIG_FILE, DeployConfig, loadConfig, MCConfig, patchConfigFile, readConfigFile } from './config';
@@ -10,6 +10,7 @@ import { changedFiles, getBranch, getRemote, getTopLevel, isRepo, Remote, worktr
 import { FileActivityTracker } from './workspace/activity';
 import { ArchGraph, buildArchitecture } from './workspace/architecture';
 import { ClaudeWatcher } from './agents/claude';
+import { UsageScanner } from './agents/usage';
 import { HookFeed, hooksInstalled, installHooks } from './agents/hooks';
 import { AGENT_TERMINAL_RE, agentTools, allowedCommands } from './agents/registry';
 import { githubActions, githubPRs, githubToken } from './providers/github';
@@ -49,6 +50,7 @@ class Controller implements vscode.Disposable {
   private reminding = false;
   private fileIndex = new Map<string, { dirs: Map<string, number>; files: string[] }>();
   private notifView?: SideViewProvider;
+  private usage = new UsageScanner();
   private claude: ClaudeWatcher;
   private hookFeed: HookFeed;
   private inbox: Inbox;
@@ -76,6 +78,7 @@ class Controller implements vscode.Disposable {
       theme: resolveTheme(),
       snoozedUntil: ctx.workspaceState.get<number>('agent36.snoozedUntil', 0),
       nextBreakIn: 0,
+      todos: ctx.workspaceState.get<TodoItem[]>('agent36.todos', []),
       git: { provider: 'none', connected: false, needsAuth: false, prs: [], loading: true },
       deploys: [],
       agents: { sessions: [], tools: [], terminals: [], worktrees: [], worktreeTotal: 0, hooksInstalled: hooksInstalled(this.root), hooksLive: false },
@@ -171,6 +174,7 @@ class Controller implements vscode.Disposable {
     this.disposables.push(
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('agent36')) this.reloadConfig();
+        if (e.affectsConfiguration('agent36.usage')) void this.refreshUsage();
         if (e.affectsConfiguration('agent36.theme') || e.affectsConfiguration('workbench.colorTheme')) {
           this.state.theme = resolveTheme();
           this.fire();
@@ -194,6 +198,7 @@ class Controller implements vscode.Disposable {
     this.every(2000, () => this.claude.poll());
     this.every(1000, () => this.hookFeed.poll());
     this.every(10000, () => this.refreshLocal());
+    this.every(60000, () => this.refreshUsage());
     this.every(15000, () => {
       this.checkBreakReminder();
       this.fire(); // keeps relative times / statuses fresh
@@ -203,6 +208,7 @@ class Controller implements vscode.Disposable {
     void this.refreshLocal().then(() => this.refreshRemote());
     void this.claude.poll();
     setTimeout(() => this.rebuildArch(), 2500);
+    setTimeout(() => this.refreshUsage(), 1500);
 
     if (this.cfg.openOnStartup && this.root) setTimeout(() => this.openDashboard(true), 600);
     this.log(`Activated for ${this.root ?? '(no workspace)'}`);
@@ -248,6 +254,28 @@ class Controller implements vscode.Disposable {
       this.updateStatusBar();
       this.emitter.fire(this.state);
     }, 120);
+  }
+
+  private async refreshUsage() {
+    const changed = await this.usage.scan();
+    const c = vscode.workspace.getConfiguration('agent36.usage');
+    const limits = { session: c.get<number>('sessionTokens', 10_000_000), week: c.get<number>('weeklyTokens', 150_000_000), premium: c.get<number>('weeklyPremiumTokens', 100_000_000) };
+    const prev = this.state.usage;
+    const next = this.usage.snapshot(limits);
+    if (changed || !prev || JSON.stringify(prev) !== JSON.stringify(next)) {
+      this.state.usage = next;
+      this.fire();
+    }
+  }
+
+  private todoOp(op: 'add' | 'toggle' | 'remove', id?: string, text?: string) {
+    let list = this.state.todos;
+    if (op === 'add' && text?.trim()) list = [...list, { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: text.trim().slice(0, 200), done: false }].slice(-50);
+    else if (op === 'toggle') list = list.map((t) => (t.id === id ? { ...t, done: !t.done } : t));
+    else if (op === 'remove') list = list.filter((t) => t.id !== id);
+    this.state.todos = list;
+    void this.ctx.workspaceState.update('agent36.todos', list);
+    this.fire();
   }
 
   private reloadConfig() {
@@ -1196,6 +1224,9 @@ class Controller implements vscode.Disposable {
         return;
       case 'listDir':
         reply(this.listDir(m.path ?? '', m.q));
+        return;
+      case 'todo':
+        this.todoOp(m.op, m.id, m.text);
         return;
       case 'break':
         if (m.op === 'start') void this.takeBreak(m.minutes ?? vscode.workspace.getConfiguration('agent36').get<number>('break.minutes', 5), m.fx);

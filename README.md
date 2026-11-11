@@ -63,13 +63,18 @@ Every failure arrives with a **ready-to-run prompt** containing the PR, branch, 
 <td valign="top">
 
 ### ⬡ Live agent activity
-Every Claude Code session in the workspace, live: **WORKING · NEEDS YOU · IDLE**, the last prompt, every tool call, the files it edited, model and branch. It needs no setup because it reads Claude Code's own session logs. Optional hooks add instant "needs you" alerts.
+Every Claude Code session in the workspace, live: **WORKING · NEEDS YOU · IDLE**, the last prompt, every tool call, the files it edited, model and branch. Your agents stand on the dashboard as little robots that type, wave when they need you and doze when idle, with a bubble showing the file they're in. Pick one to see it **live**: the file being edited, the command running, its own **plan with progress** (from TodoWrite) and its tool calls per minute. It needs no setup because it reads Claude Code's own session logs. Optional hooks add instant "needs you" alerts.
 
 Launch buttons cover **Copilot, Codex, Cline, Roo, Continue, Gemini, Amazon Q** and more. Parallel **git worktrees** are drawn as a branch tree.
 
 </td>
 </tr>
 </table>
+
+<p align="center"><img src="docs/assets/agents-live.gif" width="100%" alt="Agents at work: robots, live activity and the selected agent's plan" /></p>
+
+### ◔ Usage, todo and the three-column deck
+The dashboard is a three-column deck: **sessions, PRs, deployments, notifications and a todo list** on the left, **the agents at work, KPIs, activity and the file tree** in the middle, **the selected agent and your usage** on the right. **Usage** shows Claude Code tokens for the current **5-hour window**, the **week**, and **Opus/Fable**, plus a 7-day chart, read from local transcripts across all your projects. Hand any todo to an agent with one click.
 
 ### ⌬ Your codebase, alive
 
@@ -146,6 +151,7 @@ Reload VS Code. Mission Control opens on startup, and the **Get started** checkl
 - **No telemetry, no backend.** Everything runs inside your editor.
 - API tokens live in VS Code **SecretStorage**, never in files.
 - Live agent alerts are written to a local file (`~/.claude/agent36-events.jsonl`). **No ports are opened.**
+- Usage is computed from Claude Code's local transcripts. No credentials are read and nothing is uploaded.
 - The only network calls go to the providers you connect (GitHub, GitLab, Vercel, Netlify, Render).
 
 ## 🧭 How it works

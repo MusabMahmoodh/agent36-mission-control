@@ -60,6 +60,8 @@ const edges = 'src/api>src/billing src/api>src/auth src/billing>src/shared src/u
 
 const state = {
   workspace: 'acme-web', hasWorkspace: true, theme: 'neon', snoozedUntil: 0, updatedAt: iso(0), agentMode: false, triedAgentMode: true, claudeInstalled: true, nextBreakIn: 23,
+  todos: [{ id: 't1', text: 'Review PR #142 after CI is green', done: false }, { id: 't2', text: 'Test the agent workflow on staging', done: false }, { id: 't3', text: 'Update Netlify config', done: true }],
+  usage: { available: true, session: 1_840_000, sessionResetsAt: Date.now() + 2.2 * 3600_000, week: 23_600_000, premiumWeek: 21_100_000, premiumLabel: 'Opus/Fable', limits: { session: 10_000_000, week: 150_000_000, premium: 100_000_000 }, daily: [2.1e6, 4.4e6, 1.2e6, 0.3e6, 5.8e6, 6.1e6, 3.7e6], messages: 4210 },
   layout: ['inbox', 'agents', 'prs', 'deploys', 'code'],
   inbox: [
     { id: 'ci:1', ts: iso(1), severity: 'error', source: 'ci', title: 'CI failing on #142 feat: usage-based billing', detail: 'test (ubuntu) failed · ⎇ claude/billing · @claude[bot]', read: false, actions: [{ label: 'Fix with agent', kind: 'fix', primary: true }, { label: 'Open PR', kind: 'url' }] },
@@ -77,9 +79,14 @@ const state = {
     { id: 'd0', project: 'web', env: 'preview', isProduction: false, status: 'ok', statusText: 'ready', createdAt: iso(90), message: 'fix/login' }] }],
   agents: {
     sessions: [
-      { id: 's1', source: 'claude-code', title: 'Usage-based billing', status: 'working', lastActivity: iso(0), startedAt: iso(30), lastPrompt: 'Move billing to usage-based pricing with Stripe meters, keep the old plans working', model: 'claude-opus-5-5', branch: 'claude/billing', filesTouched: ['src/billing/meter.ts', 'src/billing/plan.ts', 'src/billing/stripe/webhook.ts'], toolCount: 31, live: true,
-        events: [{ ts: iso(0), tool: 'Bash', target: 'npm test -- billing', kind: 'run' }, { ts: iso(0), tool: 'Edit', target: 'src/billing/meter.ts', kind: 'edit' }, { ts: iso(1), tool: 'Read', target: 'src/api/usage.ts', kind: 'read' }] },
-      { id: 's2', source: 'claude-code', title: 'Docs refresh', status: 'waiting', statusNote: 'Claude needs your permission to use Bash', lastActivity: iso(3), startedAt: iso(20), lastPrompt: 'Update the README for the new billing flow', filesTouched: ['README.md'], toolCount: 4, live: true, events: [{ ts: iso(3), tool: 'Read', target: 'README.md', kind: 'read' }] },
+      { id: 's1', source: 'claude-code', title: 'Usage-based billing', status: 'working', lastActivity: iso(0), startedAt: iso(30), turnAt: iso(4.5),
+        spark: [0, 1, 2, 1, 3, 4, 2, 5, 6, 4, 3, 5, 7, 6, 4, 6, 8, 7, 5, 6],
+        todos: [{ content: 'Load project context', status: 'completed' }, { content: 'Analyse the billing module', status: 'completed' }, { content: 'Add Stripe meter events', status: 'in_progress', activeForm: 'Adding Stripe meter events' }, { content: 'Run the billing tests', status: 'pending' }, { content: 'Open a pull request', status: 'pending' }], lastPrompt: 'Move billing to usage-based pricing with Stripe meters, keep the old plans working', model: 'claude-opus-5-5', branch: 'claude/billing', filesTouched: ['src/billing/meter.ts', 'src/billing/plan.ts', 'src/billing/stripe/webhook.ts'], toolCount: 31, live: true,
+        events: [{ ts: iso(0), tool: 'Edit', target: 'src/billing/meter.ts', kind: 'edit' }, { ts: iso(0.5), tool: 'Bash', target: 'npm test -- billing', kind: 'run' }, { ts: iso(1), tool: 'Read', target: 'src/api/usage.ts', kind: 'read' }, { ts: iso(2), tool: 'TodoWrite', target: '', kind: 'task' }] },
+      { id: 's3', source: 'claude-code', title: 'Flaky auth tests', status: 'working', lastActivity: iso(0), startedAt: iso(12), turnAt: iso(2), lastPrompt: 'Find out why test/auth.test.ts fails 1 in 5 runs on CI and fix it', model: 'claude-sonnet-5-5', branch: 'claude/auth-flake', filesTouched: ['test/auth.test.ts'], toolCount: 14, live: true,
+        spark: [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 2, 4, 3, 2, 5, 4, 3, 6, 4],
+        events: [{ ts: iso(0.2), tool: 'Bash', target: 'npx vitest run test/auth.test.ts --repeat 20', kind: 'run' }, { ts: iso(1), tool: 'Grep', target: 'setTimeout|Date.now', kind: 'search' }, { ts: iso(1.5), tool: 'Read', target: 'src/auth/session.ts', kind: 'read' }] },
+      { id: 's2', source: 'claude-code', title: 'Docs refresh', status: 'waiting', statusNote: 'Claude needs your permission to use Bash', lastActivity: iso(3), startedAt: iso(20), spark: [0, 0, 1, 0, 2, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lastPrompt: 'Update the README for the new billing flow', filesTouched: ['README.md'], toolCount: 4, live: true, events: [{ ts: iso(3), tool: 'Read', target: 'README.md', kind: 'read' }] },
     ],
     tools: [{ id: 'anthropic.claude-code', name: 'Claude Code', installed: true, actions: [{ label: 'New session', command: 'x' }, { label: 'Terminal', command: 'x' }, { label: 'Worktree', command: 'x' }] }, { id: 'github.copilot-chat', name: 'GitHub Copilot', installed: true, actions: [{ label: 'Chat', command: 'x' }] }],
     terminals: [], worktrees: [{ path: 'a', name: 'acme-web', branch: 'main', isMain: true, added: 0, removed: 0, files: 0 }, { path: 'b', name: 'acme-web-billing', branch: 'claude/billing', isMain: false, added: 240, removed: 61, files: 6 }], worktreeTotal: 2, hooksInstalled: true, hooksLive: true,
@@ -179,8 +186,12 @@ const BREAK_DELAY = 700;
 const startBreak = (fx, minutes = 5, agoMs = 0) =>
   `window.postMessage({type:'state',state:__S},'*');setTimeout(()=>{const __b={startedAt:Date.now()-${agoMs},until:Date.now()-${agoMs}+${minutes}*60000,minutes:${minutes},fx:'${fx}'};window.postMessage({type:'state',state:Object.assign({},__S,{breakTime:__b})},'*');},${BREAK_DELAY});/*__BREAK*/`;
 
-await capture('01-dashboard', 'Dashboard · Files tree + notification rail', 'The Codebase card opens on the Files tree (every tracked file, loaded per folder) with changes and agent edits overlaid. Notifications live in the rail on the right.', 1680, 1240, {});
-await capture('02-agent-mode-width', 'Narrow / Agent Mode width', 'Below 1180px the notification rail moves to the top so it is always visible.', 1000, 1300, {});
+await capture('01-dashboard', 'Dashboard · three columns', 'Left: sessions, PRs, deployments, notifications, todo. Center: the agents at work, KPIs, activity and the file tree. Right: the selected agent live, its plan and progress, and usage.', 1680, 1500, {}, 1400);
+await capture('01b-dashboard-1440', 'Dashboard · 1440px', 'A typical laptop width.', 1440, 1500, {}, 1400);
+await capture('02-agent-mode-width', 'Narrow / Agent Mode width', 'Below 1320px (e.g. Agent Mode) the agent detail and usage sit on top of the left column.', 1000, 1900, {}, 1400);
+await capture('02b-agent-run', 'Agent detail · running a command', 'Select another agent: its terminal animates the command it is running.', 1680, 1100, { ui: { v4: true, view: 'files', sel: 's3' } }, 2600);
+await capture('02c-agent-waiting', 'Agent detail · needs you', 'An agent waiting for permission.', 1680, 1100, { ui: { v4: true, view: 'files', sel: 's2' } }, 1200);
+await capture('02d-empty', 'No agents yet', 'First run: free slots on the stage and a launch button.', 1680, 1100, { s: { ...state, agents: { ...state.agents, sessions: [] }, usage: undefined } }, 1200);
 await capture('03-files-search', 'Files · search', 'The filter searches every tracked file path (extension side, so it scales to huge repos).', 1680, 1000, { ui: { v4: true, view: 'files', q: 'stripe' } });
 await capture('04-map', 'Codebase Map', 'The visual tree is still one click away (⌘ Map).', 1680, 1100, { ui: { v4: true, view: 'map' } });
 await capture('05-break-picker', 'Take a break · picker', 'Pick a length (or type one) and an exit effect.', 1680, 900, { after: "setTimeout(()=>{document.querySelector('[data-brk-open]').click();document.querySelector('[data-brk-min=\"10\"]').click();document.querySelector('[data-brk-fx=\"blackhole\"]').click();},300);" });
@@ -200,12 +211,13 @@ for (const t of ['aurora', 'ember', 'matrix', 'daylight'])
 
 // ───────────────────────────────────────────── animated captures
 if (ffmpeg && !process.env.PREVIEW_NO_GIF) {
-  for (const [fx, total] of [['blackhole', 3800], ['shatter', 3200], ['warp', 3000]]) {
+  for (const [fx, total] of [['live', 4200], ['blackhole', 3800], ['shatter', 3200], ['warp', 3000]]) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `a36-${fx}-`));
     const frames = [];
     onFrame = (p) => frames.push({ data: p.data, ts: p.metadata.timestamp });
     await send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 1200, maxHeight: 760, everyNthFrame: 1 });
-    await open(page(`gif-${fx}`, { after: startBreak(fx) }), 1200, 760);
+    if (fx === 'live') await open(page('gif-live', { width: 1680 }), 1680, 860);
+    else await open(page(`gif-${fx}`, { after: startBreak(fx) }), 1200, 760);
     await sleep(BREAK_DELAY + total);
     await send('Page.stopScreencast');
     onFrame = null;
@@ -223,10 +235,10 @@ if (ffmpeg && !process.env.PREVIEW_NO_GIF) {
     fs.writeFileSync(path.join(dir, 'list.txt'), list.join('\n'));
     const i = use.length;
     const fps = (i / Math.max(0.1, use[i - 1].ts - use[0].ts)).toFixed(1);
-    const gif = path.join(OUT, `break-${fx}.gif`);
-    spawnSync(ffmpeg, ['-y', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'list.txt'), '-vf', 'fps=20,scale=900:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=bayer:bayer_scale=4', '-loop', '0', gif], { stdio: 'ignore' });
+    const gif = path.join(OUT, fx === 'live' ? 'agents-live.gif' : `break-${fx}.gif`);
+    spawnSync(ffmpeg, ['-y', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'list.txt'), '-vf', (fx === 'live' ? 'fps=15,scale=1100:-1:flags=lanczos,' : 'fps=20,scale=900:-1:flags=lanczos,') + 'split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=bayer:bayer_scale=4', '-loop', '0', gif], { stdio: 'ignore' });
     fs.rmSync(dir, { recursive: true, force: true });
-    made.unshift({ file: `break-${fx}.gif`, title: `Break effect · ${fx}`, desc: `Real-time capture (${i} frames) of the effect that hides everything when a break starts.` });
+    made.unshift(fx === 'live' ? { file: 'agents-live.gif', title: 'Agents at work (live)', desc: 'The stage, activity and agent detail animate in real time.' } : { file: `break-${fx}.gif`, title: `Break effect · ${fx}`, desc: `Real-time capture (${i} frames) of the effect that hides everything when a break starts.` });
     console.log('✓ gif', fx, `${i} frames @ ${fps} fps`);
   }
 }

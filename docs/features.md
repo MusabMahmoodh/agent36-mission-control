@@ -43,6 +43,20 @@ Failure items carry a prompt written for an agent. For example, a CI failure pro
 
 Agent cards, inbox items and the Codebase header offer **review**. This opens a multi-file diff (VS Code's *changes* editor) of exactly the files the agent touched, each compared against `HEAD`. New files show as additions. If the changes were already committed, the files simply open.
 
+## ▦ The deck
+
+The full dashboard has three columns (two below 1320px, such as in Agent Mode, and one on narrow windows).
+
+![Dashboard](assets/dashboard.png)
+
+- **Left**: Active sessions (with a per-agent activity meter), Pull requests, Deployments with a health pill, Notifications, and a **Todo** list. Todos are stored per workspace; ✦ hands one to an agent as its prompt.
+- **Center**: the **stage**, where each active agent is a robot. Working robots type on a holographic keyboard with a bubble showing the tool and file (`EDIT meter.ts`, `RUN npm test`); a robot that needs you turns amber and waves; idle ones doze. Empty slots offer **＋ Launch**. Below it: KPI tiles (agents, PRs, deployment, weekly usage ring), the command bar, **Agent activity** (every tool call across agents, newest first) and the Codebase card.
+- **Right**: the selected agent (click a robot, a session or a tab):
+  - status and a live **elapsed timer** for the current prompt, plus **Open** to jump into the session
+  - a **live view** of what it is doing right now: an editor with lines being typed for edits, a scanning highlight for reads, a terminal typing the command for runs, a radar for searches
+  - its **plan**: the steps from TodoWrite / TaskCreate with a progress bar, `Step 3 / 5`, the last edited file with `+/−`, and a tool-calls-per-minute chart
+- **Usage**: tokens (input + output + cache writes) in the current 5-hour window with time to reset, the last 7 days, and the last 7 days on premium models (Opus / Fable), plus a daily chart. It reads every project's transcripts under `~/.claude/projects`, locally. Claude Code doesn't publish plan limits locally, so the bars are relative to budgets you set (`agent36.usage.*`).
+
 ## ⬡ Agents
 
 - **Sessions**: every Claude Code session whose working directory is this workspace (or a worktree of it). Status is derived from the transcript:

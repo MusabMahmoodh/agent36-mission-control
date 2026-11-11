@@ -72,6 +72,8 @@ export interface AgentSession {
   lastActivity: string;
   startedAt: string;
   lastPrompt?: string;
+  /** When the current prompt was sent. */
+  turnAt?: string;
   lastMessage?: string;
   cwd?: string;
   branch?: string;
@@ -80,6 +82,37 @@ export interface AgentSession {
   events: AgentEvent[];
   toolCount: number;
   live: boolean; // receiving hook events
+  /** The agent's own plan (TodoWrite / TaskCreate), newest version. */
+  todos?: AgentTodo[];
+  /** Tool calls per minute, oldest first (last 20 minutes). */
+  spark?: number[];
+}
+
+export interface AgentTodo {
+  content: string;
+  status: 'pending' | 'in_progress' | 'completed';
+  activeForm?: string;
+}
+
+export interface TodoItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+/** Token usage from local Claude Code transcripts (all projects). */
+export interface UsageState {
+  available: boolean;
+  /** Tokens in the current 5-hour window. */
+  session: number;
+  sessionResetsAt?: number;
+  week: number;
+  premiumWeek: number;
+  premiumLabel: string;
+  limits: { session: number; week: number; premium: number };
+  /** Tokens per day, oldest first (7 days). */
+  daily: number[];
+  messages: number;
 }
 
 export interface AgentToolAction {
@@ -199,6 +232,8 @@ export interface MissionState {
   breakTime?: BreakState;
   /** Minutes until the next suggested break (0 = reminders off). */
   nextBreakIn: number;
+  todos: TodoItem[];
+  usage?: UsageState;
   git: GitState;
   deploys: DeployTarget[];
   agents: {
@@ -237,4 +272,5 @@ export type WebviewMessage =
   | { type: 'snooze'; minutes: number }
   | { type: 'openDashboard' }
   | { type: 'listDir'; path?: string; q?: string }
+  | { type: 'todo'; op: 'add' | 'toggle' | 'remove'; id?: string; text?: string }
   | { type: 'break'; op: 'start' | 'end' | 'extend'; minutes?: number; fx?: string };

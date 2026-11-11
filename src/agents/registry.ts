@@ -62,7 +62,7 @@ export function agentTools(): AgentTool[] {
 
 /** Commands the webview is allowed to trigger. */
 export function allowedCommands(tools: AgentTool[]): Set<string> {
-  const s = new Set<string>(['workbench.extensions.search']);
+  const s = new Set<string>(['workbench.extensions.search', 'workbench.action.openSettings']);
   for (const t of tools) for (const a of t.actions) s.add(a.command);
   return s;
 }

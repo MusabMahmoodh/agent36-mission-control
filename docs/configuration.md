@@ -16,6 +16,9 @@ Mission Control works with zero configuration. Everything below is optional.
 | `agent36.break.minutes` | `5` | Default break length in minutes |
 | `agent36.break.animation` | `random` | `random`, `blackhole`, `shatter`, `warp` |
 | `agent36.break.remindEvery` | `50` | Suggest a break after this many minutes of focus (`0` = off) |
+| `agent36.usage.sessionTokens` | `10000000` | Token budget for one 5-hour Claude window (Usage bars) |
+| `agent36.usage.weeklyTokens` | `150000000` | Token budget for 7 days, all models |
+| `agent36.usage.weeklyPremiumTokens` | `100000000` | Token budget for 7 days on Opus / Fable |
 | `agent36.git.provider` | `auto` | `auto` (from the origin remote), `github`, `gitlab`, `none` |
 | `agent36.gitlab.host` | `https://gitlab.com` | Base URL for self-hosted GitLab |
 | `agent36.deploy` | `[]` | Deployment targets (prefer `.mission-control.json`, below) |

@@ -1,5 +1,5 @@
 import * as esbuild from 'esbuild';
-import { copyFileSync, mkdirSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
@@ -8,7 +8,7 @@ mkdirSync('dist', { recursive: true });
 const copyCss = {
   name: 'copy-css',
   setup(build) {
-    build.onEnd(() => copyFileSync('webview/style.css', 'dist/webview.css'));
+    build.onEnd(() => writeFileSync('dist/webview.css', ['webview/style.css', 'webview/deck.css'].map((f) => readFileSync(f, 'utf8')).join('\n')));
   },
 };
 

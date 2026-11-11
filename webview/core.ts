@@ -20,6 +20,7 @@ export interface UiState {
   cbMode: 'tab' | 'terminal' | 'worktree';
   setupHidden: boolean;
   q: string; // codebase search
+  sel?: string; // selected agent session (deck)
 }
 
 const saved = vscode.getState() || {};

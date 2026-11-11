@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { AgentEvent, AgentSession } from '../shared/types';
+import type { AgentEvent, AgentSession, AgentTodo } from '../shared/types';
 import { relTo } from '../util';
 
 /**
@@ -20,6 +20,26 @@ interface Internal extends AgentSession {
   waitingAt?: number;
   hookAt?: number;
   files: Set<string>;
+  times: number[];
+}
+
+const SPARK_MIN = 20;
+
+/** Read the agent's plan from TodoWrite / TaskCreate / TaskUpdate tool calls. */
+function applyPlan(s: Internal, tool: string, input: any) {
+  if (!input || typeof input !== 'object') return;
+  const st = (v: unknown): AgentTodo['status'] => (v === 'completed' || v === 'in_progress' ? v : 'pending');
+  if (tool === 'TodoWrite' && Array.isArray(input.todos)) {
+    s.todos = input.todos
+      .filter((t: any) => t && (t.content || t.subject))
+      .slice(0, 30)
+      .map((t: any) => ({ content: String(t.content ?? t.subject).slice(0, 140), status: st(t.status), activeForm: t.activeForm ? String(t.activeForm).slice(0, 140) : undefined }));
+  } else if (tool === 'TaskCreate' && (input.subject || input.description)) {
+    s.todos = [...(s.todos ?? []), { content: String(input.subject ?? input.description).slice(0, 140), status: 'pending' as const, activeForm: input.activeForm ? String(input.activeForm).slice(0, 140) : undefined }].slice(-30);
+  } else if (tool === 'TaskUpdate' && s.todos && input.taskId !== undefined && input.status) {
+    const t = s.todos[Number(input.taskId) - 1];
+    if (t) t.status = input.status === 'deleted' ? 'completed' : st(input.status);
+  }
 }
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'str_replace_based_edit_tool', 'apply_patch']);
@@ -137,6 +157,7 @@ export class ClaudeWatcher {
         live: false,
         lastRecordAt: ts ? Date.parse(ts) || 0 : 0,
         files: new Set(),
+        times: [],
       };
       this.sessions.set(id, s);
     }
@@ -157,6 +178,11 @@ export class ClaudeWatcher {
     s.events.unshift(ev);
     if (s.events.length > MAX_EVENTS) s.events.length = MAX_EVENTS;
     s.toolCount++;
+    const t = Date.parse(ev.ts);
+    if (!Number.isNaN(t)) {
+      s.times.push(t);
+      if (s.times.length > 400) s.times.splice(0, s.times.length - 400);
+    }
     if (ev.kind === 'edit' && ev.target) s.files.add(ev.target);
   }
 
@@ -190,6 +216,7 @@ export class ClaudeWatcher {
         }
         if (text && !text.startsWith('<') && !r.isMeta && !r.isSidechain) {
           s.lastPrompt = text.slice(0, 300);
+          if (r.timestamp) s.turnAt = r.timestamp;
           s.lastStopReason = undefined;
           s.waitingAt = undefined;
         }
@@ -207,6 +234,7 @@ export class ClaudeWatcher {
             let target = targetOf(part.input);
             if (part.input?.file_path || part.input?.notebook_path || part.input?.path) target = relTo(this.root, target);
             this.addEvent(s, { ts: r.timestamp || new Date().toISOString(), tool: part.name, target, kind: kindOf(part.name) });
+            if (!r.isSidechain) applyPlan(s, part.name, part.input);
           } else if (part.type === 'text' && part.text && !r.isSidechain) {
             s.lastMessage = String(part.text).replace(/\s+/g, ' ').slice(0, 280);
           }
@@ -243,6 +271,7 @@ export class ClaudeWatcher {
         let target = targetOf(e.tool_input);
         if (e.tool_input?.file_path) target = relTo(this.root, target);
         this.addEvent(s, { ts, tool: e.tool_name, target, kind: kindOf(e.tool_name) });
+        applyPlan(s, e.tool_name, e.tool_input);
         break;
       }
       case 'PostToolUse':
@@ -264,6 +293,7 @@ export class ClaudeWatcher {
         s.waitingAt = undefined;
         s.lastStopReason = undefined;
         if (e.prompt) s.lastPrompt = String(e.prompt).slice(0, 300);
+        s.turnAt = ts;
         break;
       case 'SessionStart':
         s.lastStopReason = 'end_turn';
@@ -291,12 +321,18 @@ export class ClaudeWatcher {
       }
       s.live = !!s.hookAt && now - s.hookAt < 30 * 60_000;
       s.filesTouched = [...s.files].slice(-30);
+      const spark = new Array(SPARK_MIN).fill(0);
+      for (const t of s.times) {
+        const i = SPARK_MIN - 1 - Math.floor((now - t) / 60_000);
+        if (i >= 0 && i < SPARK_MIN) spark[i]++;
+      }
+      s.spark = spark;
     }
     const order = { waiting: 0, working: 1, idle: 2, done: 3 } as const;
     return list
       .sort((a, b) => order[a.status] - order[b.status] || b.lastActivity.localeCompare(a.lastActivity))
       .slice(0, 16)
-      .map(({ files, lastStopReason, lastRecordAt, waitingAt, hookAt, ...pub }) => ({ ...pub, events: pub.events.slice(0, 12) }));
+      .map(({ files, times, lastStopReason, lastRecordAt, waitingAt, hookAt, ...pub }) => ({ ...pub, events: pub.events.slice(0, 12) }));
   }
 
   /** file (relative) -> session title, for edits in the last `ms`. */
