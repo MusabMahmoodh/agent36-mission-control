@@ -1,5 +1,6 @@
 import type { ArchEdge, ArchNode, FileActivity, MissionState } from '../../src/shared/types';
-import { MODE, ago, cmd, esc, fileLink, setHtml, ui } from '../core';
+import { MODE, ago, cmd, esc, fileLink, invalidate, setHtml, ui } from '../core';
+import { renderFiles } from './files';
 
 // ════════════════════════════════════════ tree model (structure + live activity)
 export interface TN {
@@ -397,17 +398,19 @@ function renderDeps(s: MissionState): string {
 }
 
 // ════════════════════════════════════════ widget
+let s0: MissionState | undefined;
 export function renderCode(s: MissionState) {
+  s0 = s;
   const compact = MODE === 'compact';
   const root = buildTree(s);
-  const view = compact ? 'list' : ui.view;
+  const view = compact ? (ui.view === 'list' ? 'list' : 'files') : ui.view;
   const add = s.files.reduce((a, f) => a + f.added, 0), del = s.files.reduce((a, f) => a + f.removed, 0);
   const seg = (key: string, vals: [string, string][], cur: string) => `<span class="seg">${vals.map(([v, l]) => `<a class="${cur === v ? 'on' : ''}" data-${key}="${v}">${l}</a>`).join('')}</span>`;
   const tf = activeMode(s, root);
   setHtml(
     'h-code',
     `${s.arch.building ? '<span class="count pulse">indexing…</span>' : `<span class="add">+${add}</span> <span class="del">−${del}</span>`}${view === 'list' ? seg('tfilter', [['active', 'Active'], ['all', 'All']], tf) : ''}${
-      compact ? '' : seg('view', [['map', '⌘ Map'], ['list', '☰ List'], ['deps', '⌬ Deps']], view)
+      compact ? seg('view', [['files', '🗂 Files'], ['list', '☰ Changes']], view) : seg('view', [['files', '🗂 Files'], ['map', '⌘ Map'], ['list', '☰ List'], ['deps', '⌬ Deps']], view)
     }${cmd('↻', 'agent36.rebuildArchitecture', [], 'xs icon', 'Re-index codebase')}`,
   );
   const changed = s.files.length, byAgent = s.files.filter((f) => f.byAgent).length;
@@ -417,6 +420,13 @@ export function renderCode(s: MissionState) {
       byAgent ? `<a class="lnk" data-review="${esc(JSON.stringify(s.files.filter((f) => f.byAgent).map((f) => f.path)))}" data-title="agent changes">review agent changes ↗</a>` : ''
     }`,
   );
+  if (view === 'files') {
+    setHtml('b-code', renderFiles(s, root, () => {
+      invalidate('b-code');
+      renderCode(s0 ?? s);
+    }));
+    return;
+  }
   if (!s.arch.dirs.length && !s.files.length) {
     setHtml('b-code', `<div class="empty">${s.arch.building ? '<div class="scan"></div>Mapping the codebase…' : 'No source files found.'}</div>`);
     return;

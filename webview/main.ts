@@ -4,12 +4,14 @@ import { renderAgents } from './widgets/agents';
 import { renderCode } from './widgets/code';
 import { renderDeploys, renderPRs } from './widgets/delivery';
 import { renderInbox, renderNotifCenter } from './widgets/inbox';
+import { onDirListing } from './widgets/files';
+import { breakPopover, syncBreak } from './breakfx';
 
 const app = document.getElementById('app')!;
 let S: MissionState | undefined;
 
 const ICON: Record<string, string> = { inbox: '◈', agents: '⬡', prs: '⎇', deploys: '▲', code: '⌬' };
-const TITLE: Record<string, string> = { inbox: 'Inbox', agents: 'Agents', prs: 'Pull Requests', deploys: 'Deployments', code: 'Codebase' };
+const TITLE: Record<string, string> = { inbox: 'Notifications', agents: 'Agents', prs: 'Pull Requests', deploys: 'Deployments', code: 'Codebase' };
 const RENDER: Record<string, (s: MissionState) => void> = { inbox: renderInbox, agents: renderAgents, prs: renderPRs, deploys: renderDeploys, code: renderCode };
 
 const SHORTCUTS: [string, string][] = [
@@ -19,6 +21,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+Alt+A', 'Toggle Agent Mode layout'],
   ['Ctrl+Alt+N', 'Launch an agent (tab / terminal / worktree)'],
   ['Ctrl+Alt+K', 'Command bar from anywhere'],
+  ['B', 'Take a break'],
   ['?', 'Show / hide this help'],
   ['Esc', 'Close help · leave the command bar'],
 ];
@@ -45,7 +48,8 @@ function shell() {
       <button class="btn primary" type="submit">Launch ⏎</button>
     </form>
     <section class="kpis" id="kpis"></section>
-    <main class="grid ${MODE}" id="grid"></main>
+    ${MODE === 'full' ? `<div class="deck"><main class="grid full" id="grid"></main><aside class="rail" id="rail">${railCard()}</aside></div>` : `<main class="grid ${MODE}" id="grid"></main>`}
+    ${MODE === 'full' ? breakPopover() : ''}
     <footer class="foot" id="foot"></footer>
     <div class="help hidden" id="help">
       <div class="help-card">
@@ -56,9 +60,17 @@ function shell() {
     </div>`;
 }
 
+function railCard() {
+  return `<section class="card w-inbox" id="w-inbox">
+    <div class="card-head"><span class="ico bell-ico">🔔</span><h2>Notifications</h2><div class="head-extra" id="h-inbox"></div></div>
+    <div class="card-body" id="b-inbox"></div>
+  </section>`;
+}
+
 function ensureWidgets(layout: string[]) {
   const grid = document.getElementById('grid')!;
-  const wanted = layout.filter((w) => TITLE[w]);
+  // in the full dashboard the notifications live in the rail, not the grid
+  const wanted = layout.filter((w) => TITLE[w] && !(MODE === 'full' && w === 'inbox'));
   const current = [...grid.children].map((c) => c.id.replace('w-', ''));
   if (current.join() === wanted.join()) return;
   grid.innerHTML = wanted
@@ -88,8 +100,11 @@ function renderHeader(s: MissionState) {
       cmd('<span>＋</span> Agent', 'agent36.newAgent', [], 'primary', 'Launch an agent (Ctrl+Alt+N)'),
       MODE === 'full' ? cmd(s.agentMode ? '◧ Agent Mode: ON' : '◧ Agent Mode', 'agent36.toggleAgentMode', [], s.agentMode ? 'on' : '', 'Dashboard · agent · terminal layout (Ctrl+Alt+A)') : '',
       MODE === 'compact' ? cmd('⤢', 'agent36.openDashboard', [], 'icon', 'Open full dashboard') : '',
-      cmd(`🔔${unread ? `<b class="bubble">${unread}</b>` : ''}`, 'agent36.openNotifications', [], 'icon bell', 'Notifications (Ctrl+Alt+I)'),
+      MODE === 'full'
+        ? `<button class="btn icon bell" data-open-notifs="1" title="Notifications">🔔${unread ? `<b class="bubble">${unread}</b>` : ''}</button>`
+        : cmd(`🔔${unread ? `<b class="bubble">${unread}</b>` : ''}`, 'agent36.openNotifications', [], 'icon bell', 'Notifications (Ctrl+Alt+I)'),
       MODE === 'full' ? `<span class="swatches" title="Theme">${THEMES.map(([id, name]) => `<a class="sw sw-${id} ${s.theme === id ? 'on' : ''}" data-theme-set="${id}" title="${name}"></a>`).join('')}</span>` : '',
+      MODE === 'full' ? `<button class="btn brk-btn" data-brk-open="1" title="Take a break (B)${s.nextBreakIn ? ` — next one suggested in ${s.nextBreakIn} min` : ''}">☕ Break${s.nextBreakIn ? `<small>${s.nextBreakIn}m</small>` : ''}</button>` : cmd('☕', 'agent36.takeBreak', [], 'icon', 'Take a break'),
       cmd('↻', 'agent36.refresh', [], 'icon', 'Refresh everything'),
       MODE === 'full' ? `<button class="btn icon" data-help="1" title="Keyboard shortcuts (?)">?</button>` : '',
       cmd('⚙', 'agent36.openConfig', [], 'icon', 'Workspace config (.mission-control.json)'),
@@ -127,6 +142,7 @@ function render() {
   document.body.dataset.theme = S.theme || 'neon';
   if (MODE === 'notifications') {
     renderNotifCenter(S);
+    syncBreak(S);
     return;
   }
   if (!S.hasWorkspace) {
@@ -143,6 +159,8 @@ function render() {
   ensureWidgets(S.layout);
   renderHeader(S);
   for (const w of S.layout) if (RENDER[w] && document.getElementById(`b-${w}`)) RENDER[w](S);
+  if (MODE === 'full' && !S.layout.includes('inbox')) renderInbox(S);
+  syncBreak(S);
   setHtml('foot', `<span class="dot ok"></span> telemetry ${ago(S.updatedAt) === 'now' ? 'live' : ago(S.updatedAt)} · ${S.agents.hooksInstalled ? (S.agents.hooksLive ? 'live hooks' : 'hooks installed') : 'transcript mode'} · theme ${esc(S.theme)} · press ? for shortcuts`);
 }
 
@@ -159,6 +177,11 @@ window.addEventListener('message', (e) => {
   const m = e.data;
   if (m?.type === 'focusCmd') {
     (document.getElementById('cb-input') as HTMLInputElement | null)?.focus();
+  } else if (m?.type === 'dir') {
+    onDirListing(m, () => {
+      invalidate('b-code');
+      if (S) renderCode(S);
+    });
   } else if (m?.type === 'patch') {
     S = (m.full || !S ? { ...(S ?? {}), ...m.patch } : { ...S, ...m.patch }) as MissionState;
     scheduleRender();
@@ -173,7 +196,7 @@ const toggleHelp = (show?: boolean) => document.getElementById('help')?.classLis
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement | SVGElement>(
-    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs]',
+    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen]',
   );
   if (!el) {
     if ((e.target as Element).id === 'help') toggleHelp(false);
@@ -192,7 +215,15 @@ document.addEventListener('click', (e) => {
   else if (d.themeSet) post({ type: 'setTheme', theme: d.themeSet });
   else if (d.snooze !== undefined) post({ type: 'snooze', minutes: Number(d.snooze) });
   else if (d.openDash) post({ type: 'openDashboard' });
-  else if (d.openNotifs) post({ type: 'run', command: 'agent36.openNotifications' });
+  else if (d.openNotifs) {
+    const rail = document.getElementById('rail');
+    if (MODE === 'full' && rail) {
+      rail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      rail.classList.remove('flash');
+      void rail.offsetWidth;
+      rail.classList.add('flash');
+    } else post({ type: 'run', command: 'agent36.openNotifications' });
+  }
   else if (d.help !== undefined) toggleHelp(d.help === '1');
   else {
     if (d.filter) ui.filter = d.filter;
@@ -202,6 +233,7 @@ document.addEventListener('click', (e) => {
     else if (d.ifilter) ui.ifilter = d.ifilter;
     else if (d.setupHide) ui.setupHidden = true;
     else if (d.expand) ui.expanded[d.expand] = !ui.expanded[d.expand];
+    else if (d.fopen !== undefined) ui.fopen[d.fopen] = d.open !== '1';
     saveUi();
     invalidate('b-code', 'b-prs');
     render();
@@ -253,6 +285,8 @@ document.addEventListener('keydown', (e) => {
     input.focus();
   } else if (!typing && e.key === '?') {
     toggleHelp();
+  } else if (!typing && (e.key === 'b' || e.key === 'B') && MODE === 'full' && !S?.breakTime) {
+    document.querySelector<HTMLElement>('[data-brk-open]')?.click();
   }
 });
 

@@ -23,7 +23,7 @@ The inbox is the attention queue. It watches every data source and only notifies
 Where notifications show up:
 
 - **Notifications view** (activity bar): grouped *New · Today · Earlier*, filters, mark-all-read, clear, and **snooze**.
-- **Inbox card** on the dashboard, with the same items and the **Get started** checklist.
+- **Notification rail** on the dashboard: always visible on the right (it moves to the top on narrow windows and in Agent Mode), with the same items, filters, snooze and the **Get started** checklist. The 🔔 in the header jumps to it.
 - **Pop-ups** for important items: failures and agents that need you (see `agent36.notifications.toasts`).
 - **Badge** on the activity-bar icon, and a **🔔 bell** in the status bar that turns red when something failed.
 
@@ -69,13 +69,34 @@ Type a task and press <kbd>Enter</kbd>. Choose where it runs:
 
 ## ⌬ Codebase
 
-Three views of the same model: the folder structure from every tracked file, overlaid with live changes.
+Four views of the same model: every tracked file, overlaid with live changes.
 
-- **Map** (default): a tidy tree drawn left to right. Node size reflects file count. Amber means changed, a cyan pulse means touched in the last 15 minutes, and a magenta halo means an agent is editing. Changed files hang off their folder with `+/−`. Click a folder to expand or collapse it; click a file to open it.
+- **Files** (default): an explorer-style file tree of every tracked file (`git ls-files`, so gitignored files stay out). Folders load one at a time from the extension, so a 60k-file monorepo costs nothing until you open a folder. Changed files are amber with their `M/A/D/U` status and `+/−`, agent edits are magenta with an **AGENT** tag, files touched in the last two minutes glow, and folders show a badge with the number of changes inside. Folders with changes open automatically. Click a file to open it, ↗ to reveal a folder in the Explorer. The filter searches every file path.
+- **Map**: a tidy tree drawn left to right. Node size reflects file count. Amber means changed, a cyan pulse means touched in the last 15 minutes, and a magenta halo means an agent is editing. Changed files hang off their folder with `+/−`. Click a folder to expand or collapse it; click a file to open it.
 - **List**: a compact tree with heat bars, `→ imports ← used-by` badges on modules, and **Active / All** filters.
 - **Deps**: the module dependency graph (force-directed). Arrows are imports; hot modules glow.
 
-The filter box matches folder and file paths in Map and List. Import analysis understands TypeScript/JavaScript (relative and `@/` aliases), Python and **Jac**. Other languages appear as modules without edges.
+The filter box searches all file paths in Files and matches folder and file paths in Map and List. Import analysis understands TypeScript/JavaScript (relative and `@/` aliases), Python and **Jac**. Other languages appear as modules without edges.
+
+## ☕ Breaks
+
+Supervising agents is sustained attention. Mission Control nudges you to step away, and makes stepping away fun.
+
+![Black hole](assets/break-blackhole.gif) ![Shatter](assets/break-shatter.gif)
+
+- **Take a break** from the ☕ button in the dashboard header (or press <kbd>B</kbd>), the ☕ status-bar item, or `Agent36: Take a Break…`. Pick a length (5, 10, 15, 25 minutes or any number up to 240) and an exit effect:
+  - **Black hole**: the dashboard spirals into a singularity with a glowing accretion disk.
+  - **Shatter**: the screen cracks from an impact point and the pieces fall away.
+  - **Warp**: a jump to hyperspace.
+  - **Surprise me**: a different one each time.
+- The other editor groups are hidden while the break runs; the dashboard shows a calm countdown, rotating (mildly funny) reminders, and how many agents are still working. **+5 min** extends it, **I'm back** ends it.
+- Pop-up notifications are held during a break. The inbox keeps collecting.
+- When the break ends, everything **reassembles** (shards fly back, the black hole spits the dashboard out) and a **Welcome back** banner summarizes what happened: new notifications, failures, agents that need you.
+- **Reminders**: after `agent36.break.remindEvery` minutes of focus (default 50) you get a gentle suggestion. The status bar shows the countdown (`☕ 23m`). Set it to `0` to turn reminders off.
+- Breaks survive a window reload, and all views (dashboard, sidebar, notification center) follow the same break.
+- With *reduce motion* enabled in your OS, the effects are replaced by a simple fade.
+
+![Break picker](assets/break-picker.png)
 
 ## ◧ Agent Mode
 

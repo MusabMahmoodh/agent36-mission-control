@@ -2,7 +2,7 @@
   "name": "agent36-mission-control",
   "displayName": "Agent36 Mission Control",
   "description": "Agent-first cockpit for VS Code: an inbox for CI/deploy failures and agents that need you, one-click 'fix with agent', live agent activity, PRs, deployments and a living architecture tree — with a futuristic neon theme.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "agent36",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -201,6 +201,23 @@
         "title": "Quick Menu",
         "category": "Agent36",
         "icon": "$(pulse)"
+      },
+      {
+        "command": "agent36.takeBreak",
+        "title": "Take a Break…",
+        "category": "Agent36",
+        "icon": "$(coffee)"
+      },
+      {
+        "command": "agent36.endBreak",
+        "title": "End Break",
+        "category": "Agent36",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "agent36.extendBreak",
+        "title": "Extend Break by 5 Minutes",
+        "category": "Agent36"
       }
     ],
     "menus": {
@@ -397,6 +414,36 @@
             "Clean light theme"
           ],
           "description": "Mission Control dashboard theme. Use the \"Agent36: Select Theme\" command to also switch VS Code to the matching color theme."
+        },
+        "agent36.break.minutes": {
+          "type": "number",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 240,
+          "description": "Default break length in minutes."
+        },
+        "agent36.break.animation": {
+          "type": "string",
+          "enum": [
+            "random",
+            "blackhole",
+            "shatter",
+            "warp"
+          ],
+          "enumDescriptions": [
+            "A different effect every time",
+            "The dashboard spirals into a black hole",
+            "The screen cracks and shatters like glass",
+            "Jump to hyperspace"
+          ],
+          "default": "random",
+          "description": "Effect that hides everything when a break starts."
+        },
+        "agent36.break.remindEvery": {
+          "type": "number",
+          "default": 50,
+          "minimum": 0,
+          "description": "Suggest a break after this many minutes of focus (0 turns reminders off). The status bar shows the countdown."
         }
       }
     },
@@ -495,14 +542,15 @@
     "test": "npm run test:unit && node esbuild.mjs && node test/runTest.js",
     "package": "npm run typecheck && node scripts/gen-themes.mjs && node esbuild.mjs --production && vsce package --no-dependencies -o agent36-mission-control.vsix",
     "test:unit": "node scripts/build-tests.mjs --run",
-    "test:integration": "node esbuild.mjs && node test/runTest.js"
+    "test:integration": "node esbuild.mjs && node test/runTest.js",
+    "preview": "node esbuild.mjs && node scripts/preview.mjs"
   },
   "devDependencies": {
-    "@types/node": "^20.14.0",
+    "@types/node": "^26.6.6",
     "@types/vscode": "~1.90.0",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^3.2.0",
-    "esbuild": "^0.24.0",
-    "typescript": "^5.6.0"
+    "@vscode/vsce": "^4.1.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
   }
 }

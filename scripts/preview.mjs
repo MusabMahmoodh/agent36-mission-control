@@ -1,0 +1,246 @@
+// Renders the real webview bundle with mock data and screenshots it with a headless Chromium.
+//   npm run preview            → preview/*.png, preview/*.gif and preview/index.html (gitignored)
+// Env: PREVIEW_BROWSER=/path/to/chrome-or-edge, PREVIEW_NO_GIF=1 to skip the animated captures.
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = path.join(ROOT, 'preview');
+const PAGES = path.join(OUT, 'pages');
+fs.mkdirSync(PAGES, { recursive: true });
+const js = fs.readFileSync(path.join(ROOT, 'dist/webview.js'), 'utf8');
+const css = fs.readFileSync(path.join(ROOT, 'dist/webview.css'), 'utf8');
+
+const browser = [
+  process.env.PREVIEW_BROWSER,
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+].find((p) => p && fs.existsSync(p));
+if (!browser) {
+  console.error('No Chrome/Edge found — set PREVIEW_BROWSER.');
+  process.exit(1);
+}
+const ffmpeg = ['ffmpeg', 'C:/ffmpeg/bin/ffmpeg.exe'].find((b) => spawnSync(b, ['-version']).status === 0);
+
+// ───────────────────────────────────────────── mock workspace
+const now = Date.now();
+const iso = (m) => new Date(now - m * 60000).toISOString();
+const FILES = [
+  'README.md', 'package.json', 'tsconfig.json', '.github/workflows/ci.yml', 'infra/main.tf', 'infra/vercel.json',
+  'src/index.ts', 'src/app.tsx', 'src/routes.ts',
+  'src/api/usage.ts', 'src/api/checkout.ts', 'src/api/auth.ts', 'src/api/webhooks.ts', 'src/api/index.ts',
+  'src/billing/meter.ts', 'src/billing/plan.ts', 'src/billing/invoice.ts', 'src/billing/index.ts', 'src/billing/stripe/client.ts', 'src/billing/stripe/webhook.ts', 'src/billing/stripe/prices.ts',
+  'src/auth/session.ts', 'src/auth/oauth.ts', 'src/auth/guard.ts',
+  'src/ui/Button.tsx', 'src/ui/Card.tsx', 'src/ui/Pricing.tsx', 'src/ui/Usage.tsx', 'src/ui/theme.css', 'src/ui/icons/logo.svg',
+  'src/shared/types.ts', 'src/shared/money.ts', 'src/shared/log.ts',
+  'packages/sdk/src/client.ts', 'packages/sdk/src/index.ts', 'packages/sdk/package.json', 'packages/sdk/README.md',
+  'test/billing.test.ts', 'test/api.test.ts', 'test/auth.test.ts',
+];
+const dirsOf = new Map();
+for (const f of FILES) {
+  const parts = f.split('/');
+  parts.pop();
+  for (let i = 1; i <= parts.length; i++) {
+    const d = parts.slice(0, i).join('/');
+    dirsOf.set(d, (dirsOf.get(d) ?? 0) + 1);
+  }
+}
+const dirs = [...dirsOf].map(([p, files]) => ({ path: p, files, lines: files * 140, module: p.split('/').slice(0, 2).join('/') }));
+const nodes = ['src/billing', 'src/api', 'src/ui', 'src/auth', 'src/shared', 'packages/sdk', 'test', 'infra'].map((id) => ({ id, label: id, files: dirsOf.get(id) ?? 3, lines: 900, hot: id === 'src/billing' ? 4 : 0, agent: id === 'src/billing', lang: 'ts' }));
+const edges = 'src/api>src/billing src/api>src/auth src/billing>src/shared src/ui>src/api src/ui>src/shared src/auth>src/shared packages/sdk>src/api test>src/api test>src/billing'
+  .split(' ')
+  .map((x) => ({ from: x.split('>')[0], to: x.split('>')[1], weight: 2 }));
+
+const state = {
+  workspace: 'acme-web', hasWorkspace: true, theme: 'neon', snoozedUntil: 0, updatedAt: iso(0), agentMode: false, triedAgentMode: true, claudeInstalled: true, nextBreakIn: 23,
+  layout: ['inbox', 'agents', 'prs', 'deploys', 'code'],
+  inbox: [
+    { id: 'ci:1', ts: iso(1), severity: 'error', source: 'ci', title: 'CI failing on #142 feat: usage-based billing', detail: 'test (ubuntu) failed · ⎇ claude/billing · @claude[bot]', read: false, actions: [{ label: 'Fix with agent', kind: 'fix', primary: true }, { label: 'Open PR', kind: 'url' }] },
+    { id: 'agent:s2', ts: iso(3), severity: 'warn', source: 'agent', title: 'Docs refresh needs you', detail: 'Claude needs your permission to use Bash', read: false, actions: [{ label: 'Open session', kind: 'command', primary: true }] },
+    { id: 'deploy:v:d1', ts: iso(42), severity: 'success', source: 'deploy', title: 'Live in production — Vercel · web', detail: 'a1b2c3d · merge #140 — faster checkout', read: true, actions: [{ label: 'Open site', kind: 'url', primary: true }] },
+    { id: 'review:2', ts: iso(80), severity: 'success', source: 'review', title: '#141 approved — ready to merge', detail: 'fix: login redirect loop', read: true, actions: [{ label: 'Open PR', kind: 'url' }] },
+  ],
+  git: { provider: 'github', connected: true, needsAuth: false, repo: 'acme/web', repoUrl: 'https://github.com/acme/web', branch: 'main', loading: false, prs: [
+    { id: '1', number: 142, title: 'feat: usage-based billing', author: 'claude[bot]', isBot: true, url: 'https://x', branch: 'claude/billing', draft: false, ci: 'fail', ciSummary: '1 failing / 5', reviews: 'no reviews', reviewState: 'none', updatedAt: iso(2) },
+    { id: '2', number: 141, title: 'fix: login redirect loop', author: 'maya', isBot: false, url: 'https://x', branch: 'fix/login', draft: false, ci: 'ok', ciSummary: '5 passed', reviews: '1 approved', reviewState: 'approved', updatedAt: iso(80) },
+    { id: '3', number: 139, title: 'chore: upgrade to Node 22', author: 'copilot-swe-agent', isBot: true, url: 'https://x', branch: 'copilot/node22', draft: true, ci: 'ok', ciSummary: '5 passed', reviews: '2 requested', reviewState: 'pending', updatedAt: iso(190) },
+  ] },
+  deploys: [{ key: 'v', provider: 'vercel', label: 'Vercel · web', connected: true, consoleUrl: 'https://vercel.com', deployments: [
+    { id: 'd1', project: 'web', env: 'production', isProduction: true, status: 'ok', statusText: 'ready', createdAt: iso(42), commit: 'a1b2c3d', message: 'merge #140 — faster checkout', url: 'https://x' },
+    { id: 'd0', project: 'web', env: 'preview', isProduction: false, status: 'ok', statusText: 'ready', createdAt: iso(90), message: 'fix/login' }] }],
+  agents: {
+    sessions: [
+      { id: 's1', source: 'claude-code', title: 'Usage-based billing', status: 'working', lastActivity: iso(0), startedAt: iso(30), lastPrompt: 'Move billing to usage-based pricing with Stripe meters, keep the old plans working', model: 'claude-opus-5-5', branch: 'claude/billing', filesTouched: ['src/billing/meter.ts', 'src/billing/plan.ts', 'src/billing/stripe/webhook.ts'], toolCount: 31, live: true,
+        events: [{ ts: iso(0), tool: 'Bash', target: 'npm test -- billing', kind: 'run' }, { ts: iso(0), tool: 'Edit', target: 'src/billing/meter.ts', kind: 'edit' }, { ts: iso(1), tool: 'Read', target: 'src/api/usage.ts', kind: 'read' }] },
+      { id: 's2', source: 'claude-code', title: 'Docs refresh', status: 'waiting', statusNote: 'Claude needs your permission to use Bash', lastActivity: iso(3), startedAt: iso(20), lastPrompt: 'Update the README for the new billing flow', filesTouched: ['README.md'], toolCount: 4, live: true, events: [{ ts: iso(3), tool: 'Read', target: 'README.md', kind: 'read' }] },
+    ],
+    tools: [{ id: 'anthropic.claude-code', name: 'Claude Code', installed: true, actions: [{ label: 'New session', command: 'x' }, { label: 'Terminal', command: 'x' }, { label: 'Worktree', command: 'x' }] }, { id: 'github.copilot-chat', name: 'GitHub Copilot', installed: true, actions: [{ label: 'Chat', command: 'x' }] }],
+    terminals: [], worktrees: [{ path: 'a', name: 'acme-web', branch: 'main', isMain: true, added: 0, removed: 0, files: 0 }, { path: 'b', name: 'acme-web-billing', branch: 'claude/billing', isMain: false, added: 240, removed: 61, files: 6 }], worktreeTotal: 2, hooksInstalled: true, hooksLive: true,
+  },
+  files: [
+    { path: 'src/billing/meter.ts', status: 'M', added: 42, removed: 8, events: 2, lastTouched: iso(0), byAgent: 'Usage-based billing' },
+    { path: 'src/billing/plan.ts', status: 'M', added: 60, removed: 22, events: 2, lastTouched: iso(1), byAgent: 'Usage-based billing' },
+    { path: 'src/billing/stripe/webhook.ts', status: '?', added: 0, removed: 0, events: 1, lastTouched: iso(0), byAgent: 'Usage-based billing' },
+    { path: 'src/api/usage.ts', status: 'M', added: 18, removed: 4, events: 1, lastTouched: iso(4) },
+    { path: 'README.md', status: 'M', added: 9, removed: 2, events: 1, lastTouched: iso(3), byAgent: 'Docs refresh' },
+  ],
+  arch: { building: false, builtAt: iso(1), fileCount: FILES.length, nodes, edges, dirs },
+};
+
+// ───────────────────────────────────────────── pages
+const stub = (ui) => `
+window.__FILES=${JSON.stringify(FILES)};
+window.__KEY=${JSON.stringify(state.arch.builtAt)};
+function __list(m){
+  if(m.q!==undefined){const q=m.q.toLowerCase();const mt=__FILES.filter(f=>f.toLowerCase().includes(q));return {type:'dir',key:__KEY,q:m.q,matches:mt,total:mt.length};}
+  const d=m.path||'';const dirs=new Map();const files=[];
+  for(const f of __FILES){if(d&&!f.startsWith(d+'/'))continue;const rest=d?f.slice(d.length+1):f;const i=rest.indexOf('/');if(i<0)files.push(rest);else{const n=rest.slice(0,i);dirs.set(n,(dirs.get(n)||0)+1);}}
+  return {type:'dir',key:__KEY,path:d,dirs:[...dirs].sort((a,b)=>a[0].localeCompare(b[0])),files:files.sort(),more:0};
+}
+window.acquireVsCodeApi=()=>({postMessage(m){if(m&&m.type==='listDir')setTimeout(()=>window.postMessage(__list(m),'*'),0);},getState(){return ${JSON.stringify(ui)}},setState(){}});`;
+
+function page(name, { mode = 'full', s = state, ui = { v4: true, view: 'files' }, after = '', width } = {}) {
+  const html = `<!doctype html><html><head><meta charset=utf-8><style>${css}${width ? `html,body{width:${width}px;overflow:hidden}` : ''}</style></head>
+<body data-mode="${mode}"><div id=app></div><script>${stub(ui)}</script><script>${js}</script>
+<script>const __S=${JSON.stringify(s)};${after.includes('__BREAK') ? '' : "window.postMessage({type:'state',state:__S},'*');"}${after}</script></body></html>`;
+  const file = path.join(PAGES, `${name}.html`);
+  fs.writeFileSync(file, html);
+  return file;
+}
+
+// Drive a headless browser over the DevTools protocol so animations run in real time
+// (headless --virtual-time-budget fast-forwards JS but not compositor animations).
+const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), 'a36-preview-'));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PORT = 9300 + Math.floor(Math.random() * 500);
+const proc = spawn(browser, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', `--remote-debugging-port=${PORT}`, `--user-data-dir=${tmpProfile}`, 'about:blank'], { stdio: 'ignore' });
+let wsUrl;
+for (let i = 0; i < 80 && !wsUrl; i++) {
+  await sleep(250);
+  try {
+    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    wsUrl = list.find((t) => t.type === 'page')?.webSocketDebuggerUrl;
+  } catch {}
+}
+if (!wsUrl) throw new Error('browser did not start');
+const ws = new WebSocket(wsUrl);
+await new Promise((r) => (ws.onopen = r));
+let seq = 0;
+const waiting = new Map();
+let onFrame = null;
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  if (m.method === 'Page.screencastFrame') {
+    ws.send(JSON.stringify({ id: ++seq, method: 'Page.screencastFrameAck', params: { sessionId: m.params.sessionId } }));
+    onFrame?.(m.params);
+  } else if (m.id && waiting.has(m.id)) {
+    waiting.get(m.id)(m.result);
+    waiting.delete(m.id);
+  }
+};
+const send = (method, params = {}) =>
+  new Promise((r) => {
+    const id = ++seq;
+    waiting.set(id, r);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+await send('Page.enable');
+
+async function open(file, w, h) {
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url: 'file:///' + file.replace(/\\/g, '/') });
+}
+async function grab(png) {
+  const r = await send('Page.captureScreenshot', { format: 'png' });
+  if (!r?.data) return false;
+  fs.writeFileSync(png, Buffer.from(r.data, 'base64'));
+  return true;
+}
+
+const made = [];
+async function capture(name, title, desc, w, h, opts, ms = 900) {
+  await open(page(name, opts), w, h);
+  await sleep(ms + (opts.after?.includes("__BREAK") ? BREAK_DELAY : 0));
+  await grab(path.join(OUT, `${name}.png`));
+  made.push({ file: `${name}.png`, title, desc });
+  console.log('✓', name);
+}
+
+// break state is created at page load so the intro animation runs
+// (the dashboard renders first; the break starts BREAK_DELAY ms later, like in real use)
+const BREAK_DELAY = 700;
+const startBreak = (fx, minutes = 5, agoMs = 0) =>
+  `window.postMessage({type:'state',state:__S},'*');setTimeout(()=>{const __b={startedAt:Date.now()-${agoMs},until:Date.now()-${agoMs}+${minutes}*60000,minutes:${minutes},fx:'${fx}'};window.postMessage({type:'state',state:Object.assign({},__S,{breakTime:__b})},'*');},${BREAK_DELAY});/*__BREAK*/`;
+
+await capture('01-dashboard', 'Dashboard · Files tree + notification rail', 'The Codebase card opens on the Files tree (every tracked file, loaded per folder) with changes and agent edits overlaid. Notifications live in the rail on the right.', 1680, 1240, {});
+await capture('02-agent-mode-width', 'Narrow / Agent Mode width', 'Below 1180px the notification rail moves to the top so it is always visible.', 1000, 1300, {});
+await capture('03-files-search', 'Files · search', 'The filter searches every tracked file path (extension side, so it scales to huge repos).', 1680, 1000, { ui: { v4: true, view: 'files', q: 'stripe' } });
+await capture('04-map', 'Codebase Map', 'The visual tree is still one click away (⌘ Map).', 1680, 1100, { ui: { v4: true, view: 'map' } });
+await capture('05-break-picker', 'Take a break · picker', 'Pick a length (or type one) and an exit effect.', 1680, 900, { after: "setTimeout(()=>{document.querySelector('[data-brk-open]').click();document.querySelector('[data-brk-min=\"10\"]').click();document.querySelector('[data-brk-fx=\"blackhole\"]').click();},300);" });
+for (const [fx, label, t] of [['blackhole', 'Black hole', 4200], ['shatter', 'Shatter', 3600], ['warp', 'Warp', 3000]])
+  await capture(`06-break-${fx}`, `Break · ${label}`, 'The calm countdown that follows the effect, with rotating reminders and what is waiting for you.', 1680, 1000, { after: startBreak(fx) }, t);
+await capture('07-break-shatter-crack', 'Break · Shatter (impact)', 'The screen cracks from an impact point…', 1680, 1000, { after: startBreak('shatter') }, 330);
+await capture('08-break-shatter-fall', 'Break · Shatter (falling)', '…then the pieces fall away.', 1680, 1000, { after: startBreak('shatter') }, 1150);
+await capture('09-break-blackhole-swallow', 'Break · Black hole (swallowing)', 'The dashboard spirals into the singularity.', 1680, 1000, { after: startBreak('blackhole') }, 1200);
+await capture('10-welcome-back', 'Welcome back', 'When the break ends everything returns, with a summary of what happened while you were away.', 1680, 1000, {
+  s: { ...state, inbox: state.inbox.map((i, k) => (k < 2 ? { ...i, ts: new Date(Date.now() + 60000).toISOString() } : i)) },
+  after: startBreak('warp', 10, 6 * 60000) + `setTimeout(()=>window.postMessage({type:'state',state:__S},'*'),${BREAK_DELAY + 300});`,
+}, 2600);
+await capture('11-sidebar-break', 'Sidebar during a break', 'Sidebars and the notification center follow the break too.', 380, 760, { mode: 'compact', width: 380, after: startBreak('blackhole', 15, 60000) }, 1500);
+await capture('12-sidebar-files', 'Sidebar · Files', 'The compact sidebar has the Files tree as well.', 380, 1300, { mode: 'compact', width: 380 });
+for (const t of ['aurora', 'ember', 'matrix', 'daylight'])
+  await capture(`13-theme-${t}`, `Theme · ${t}`, '', 1680, 1100, { s: { ...state, theme: t } });
+
+// ───────────────────────────────────────────── animated captures
+if (ffmpeg && !process.env.PREVIEW_NO_GIF) {
+  for (const [fx, total] of [['blackhole', 3800], ['shatter', 3200], ['warp', 3000]]) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `a36-${fx}-`));
+    const frames = [];
+    onFrame = (p) => frames.push({ data: p.data, ts: p.metadata.timestamp });
+    await send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 1200, maxHeight: 760, everyNthFrame: 1 });
+    await open(page(`gif-${fx}`, { after: startBreak(fx) }), 1200, 760);
+    await sleep(BREAK_DELAY + total);
+    await send('Page.stopScreencast');
+    onFrame = null;
+    // keep frames from just before the break starts; write a concat list with real durations
+    const begin = frames.findIndex((f, k) => k > 0 && f.ts - frames[0].ts > (BREAK_DELAY - 250) / 1000);
+    const use = frames.slice(Math.max(0, begin));
+    const list = [];
+    use.forEach((f, k) => {
+      const name = `f${String(k).padStart(4, '0')}.jpg`;
+      fs.writeFileSync(path.join(dir, name), Buffer.from(f.data, 'base64'));
+      const dur = k + 1 < use.length ? Math.max(0.01, use[k + 1].ts - f.ts) : 1.2;
+      list.push(`file '${name}'`, `duration ${dur.toFixed(3)}`);
+    });
+    list.push(`file 'f${String(use.length - 1).padStart(4, '0')}.jpg'`);
+    fs.writeFileSync(path.join(dir, 'list.txt'), list.join('\n'));
+    const i = use.length;
+    const fps = (i / Math.max(0.1, use[i - 1].ts - use[0].ts)).toFixed(1);
+    const gif = path.join(OUT, `break-${fx}.gif`);
+    spawnSync(ffmpeg, ['-y', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'list.txt'), '-vf', 'fps=20,scale=900:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=bayer:bayer_scale=4', '-loop', '0', gif], { stdio: 'ignore' });
+    fs.rmSync(dir, { recursive: true, force: true });
+    made.unshift({ file: `break-${fx}.gif`, title: `Break effect · ${fx}`, desc: `Real-time capture (${i} frames) of the effect that hides everything when a break starts.` });
+    console.log('✓ gif', fx, `${i} frames @ ${fps} fps`);
+  }
+}
+ws.close();
+proc.kill();
+await sleep(600);
+
+// ───────────────────────────────────────────── gallery
+const gallery = `<!doctype html><html><head><meta charset=utf-8><title>Mission Control · preview</title>
+<style>body{margin:0;background:#05070d;color:#c7d5f0;font:14px system-ui,sans-serif}header{padding:28px 32px 8px}h1{margin:0;font-size:22px;color:#fff}p{color:#7186a8}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:22px;padding:16px 32px 48px}figure{margin:0;background:#0b1222;border:1px solid #1e2a44;border-radius:14px;overflow:hidden}
+figure img{width:100%;display:block;background:#000;cursor:zoom-in}figcaption{padding:12px 14px}figcaption b{color:#fff;display:block;margin-bottom:3px}</style></head>
+<body><header><h1>Agent36 Mission Control — preview</h1><p>Generated ${new Date().toLocaleString()} from the current build with mock data · regenerate with <code>npm run preview</code></p></header>
+<main>${made.map((m) => `<figure><a href="${m.file}" target="_blank"><img src="${m.file}" loading="lazy"/></a><figcaption><b>${m.title}</b>${m.desc}</figcaption></figure>`).join('')}</main></body></html>`;
+fs.writeFileSync(path.join(OUT, 'index.html'), gallery);
+try { fs.rmSync(tmpProfile, { recursive: true, force: true }); } catch {}
+console.log(`\n${made.length} previews → ${path.join(OUT, 'index.html')}`);

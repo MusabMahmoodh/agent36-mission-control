@@ -4,6 +4,17 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## Unreleased
 
+## 0.4.0 — 2026-11-11
+
+### Added
+- **Files tree**: the Codebase card opens on an explorer-style tree of every tracked file, loaded one folder at a time from the extension (scales to very large repos), with changes, agent edits and per-folder change badges overlaid; the filter searches every path. Also in the sidebar.
+- **Notification rail**: notifications are always visible on the dashboard, on the right (or on top on narrow windows and in Agent Mode). The 🔔 jumps to it.
+- **Breaks**: ☕ in the header, the status bar or <kbd>B</kbd>. Pick a length and an exit effect (**Black hole**, **Shatter**, **Warp**, or random). A countdown takes over, pop-ups are held, and a *Welcome back* summary shows what happened. Reminders every `agent36.break.remindEvery` minutes (default 50). New settings `agent36.break.minutes`, `agent36.break.animation`, `agent36.break.remindEvery`.
+- `npm run preview`: renders every view with mock data and captures screenshots and real-time GIFs into `preview/`.
+
+### Changed
+- Dev tooling: TypeScript 7, esbuild 0.28, @vscode/vsce 4, @types/node 26; GitHub Actions checkout/setup-node/upload-artifact v7.
+
 ## 0.3.0 — 2026-11-11
 
 ### Added

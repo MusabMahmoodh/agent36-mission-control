@@ -5,3 +5,4 @@ dist/
 .mission-control.json
 .claude/
 out-test/
+preview/

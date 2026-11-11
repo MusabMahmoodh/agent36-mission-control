@@ -40,6 +40,8 @@ export interface ArchGraph {
   edges: ArchEdge[];
   dirs: DirNode[];
   fileCount: number;
+  /** Every tracked file (repo-relative, posix), for the Files tree. */
+  files: string[];
   moduleOf: (rel: string) => string;
 }
 
@@ -219,7 +221,7 @@ export async function buildArchitecture(root: string): Promise<ArchGraph> {
     .slice(0, MAX_DIRS)
     .map(([p, v]) => ({ path: p, files: v.files, lines: v.lines, module: moduleOf(p + '/x') }))
     .sort((a, b) => a.path.localeCompare(b.path));
-  return { nodes: nodeList, edges: edgeList, dirs: dirList, fileCount: all.length, moduleOf };
+  return { nodes: nodeList, edges: edgeList, dirs: dirList, fileCount: all.length, files: all, moduleOf };
 }
 
 function chunk<T>(arr: T[], n: number): T[][] {

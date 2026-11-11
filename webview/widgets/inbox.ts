@@ -60,6 +60,8 @@ export function renderInbox(s: MissionState) {
   setHtml(
     'h-inbox',
     `<span class="count">${unread ? `<b class="unread">${unread}</b> unread` : 'all read'}</span>${
+      compact ? '' : Date.now() < s.snoozedUntil ? `<a class="pill warn-pill" data-snooze="0" title="Resume pop-ups">snoozed ✕</a>` : `<a class="lnk xs-l" data-snooze="60" title="Mute pop-ups for an hour">snooze</a>`
+    }${
       s.inbox.length ? `<a class="lnk xs-l" data-inbox-op="readAll">mark read</a><a class="lnk xs-l" data-inbox-op="clear">clear</a>` : ''
     }`,
   );

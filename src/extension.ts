@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
+import type { BreakFx, BreakState, DirListing } from './shared/types';
 import type { DeployTarget, FileActivity, InboxAction, InboxItem, MissionState, WebviewMessage } from './shared/types';
 import { Inbox } from './inbox';
 import { CONFIG_FILE, DeployConfig, loadConfig, MCConfig, patchConfigFile, readConfigFile } from './config';
@@ -40,6 +41,13 @@ class Controller implements vscode.Disposable {
   private out = vscode.window.createOutputChannel('Agent36 Mission Control');
   private status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1000);
   private bell = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 1000);
+  private breakItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 999);
+  private breakTimer?: NodeJS.Timeout;
+  private breakTick?: NodeJS.Timeout;
+  private breakMaximized = false;
+  private focusSince = Date.now();
+  private reminding = false;
+  private fileIndex = new Map<string, { dirs: Map<string, number>; files: string[] }>();
   private notifView?: SideViewProvider;
   private claude: ClaudeWatcher;
   private hookFeed: HookFeed;
@@ -67,6 +75,7 @@ class Controller implements vscode.Disposable {
       inbox: [],
       theme: resolveTheme(),
       snoozedUntil: ctx.workspaceState.get<number>('agent36.snoozedUntil', 0),
+      nextBreakIn: 0,
       git: { provider: 'none', connected: false, needsAuth: false, prs: [], loading: true },
       deploys: [],
       agents: { sessions: [], tools: [], terminals: [], worktrees: [], worktreeTotal: 0, hooksInstalled: hooksInstalled(this.root), hooksLive: false },
@@ -108,6 +117,9 @@ class Controller implements vscode.Disposable {
     reg('agent36.openNotifications', () => vscode.commands.executeCommand('agent36.notifications.focus'));
     reg('agent36.selectTheme', () => this.selectTheme());
     reg('agent36.snooze', () => this.snoozeNotifications());
+    reg('agent36.takeBreak', (minutes?: number, fx?: string) => this.takeBreak(minutes, fx));
+    reg('agent36.endBreak', () => this.endBreak(false));
+    reg('agent36.extendBreak', (minutes?: number) => this.extendBreak(minutes ?? 5));
     reg('agent36.markAllRead', () => {
       this.inbox.op('readAll');
       this.fire();
@@ -124,6 +136,11 @@ class Controller implements vscode.Disposable {
     );
     this.bell.command = 'agent36.openNotifications';
     this.bell.show();
+
+    this.breakItem.show();
+    const saved = this.ctx.workspaceState.get<BreakState>('agent36.break');
+    if (saved && saved.until > Date.now()) this.beginBreak(saved, false);
+    this.updateBreakItem();
 
     this.status.command = 'agent36.menu';
     this.status.text = '$(pulse) Mission Control';
@@ -177,7 +194,10 @@ class Controller implements vscode.Disposable {
     this.every(2000, () => this.claude.poll());
     this.every(1000, () => this.hookFeed.poll());
     this.every(10000, () => this.refreshLocal());
-    this.every(15000, () => this.fire()); // keeps relative times / statuses fresh
+    this.every(15000, () => {
+      this.checkBreakReminder();
+      this.fire(); // keeps relative times / statuses fresh
+    });
     this.scheduleRemote(0);
 
     void this.refreshLocal().then(() => this.refreshRemote());
@@ -194,6 +214,9 @@ class Controller implements vscode.Disposable {
     this.disposables.forEach((d) => d.dispose());
     this.status.dispose();
     this.bell.dispose();
+    this.breakItem.dispose();
+    if (this.breakTimer) clearTimeout(this.breakTimer);
+    if (this.breakTick) clearInterval(this.breakTick);
     this.emitter.dispose();
     this.out.dispose();
   }
@@ -644,6 +667,7 @@ class Controller implements vscode.Disposable {
     try {
       this.graph = await buildArchitecture(this.root);
       this.state.arch = { nodes: this.graph.nodes, edges: this.graph.edges, dirs: this.graph.dirs, building: false, builtAt: new Date().toISOString(), fileCount: this.graph.fileCount };
+      this.indexFiles(this.graph.files);
       this.inbox.observeArch(this.graph.nodes);
       this.applyArchHeat();
     } catch (e) {
@@ -846,7 +870,7 @@ class Controller implements vscode.Disposable {
 
   private toast(item: InboxItem) {
     const mode = vscode.workspace.getConfiguration('agent36').get<'important' | 'all' | 'off'>('notifications.toasts', 'important');
-    if (mode === 'off' || Date.now() < this.state.snoozedUntil) return;
+    if (mode === 'off' || Date.now() < this.state.snoozedUntil || this.state.breakTime) return;
     if (mode === 'important' && item.severity !== 'error' && !(item.source === 'agent' && item.severity === 'warn')) return;
     const show = item.severity === 'error' ? vscode.window.showErrorMessage : item.severity === 'warn' ? vscode.window.showWarningMessage : vscode.window.showInformationMessage;
     const actions = item.actions.slice(0, 2);
@@ -868,6 +892,7 @@ class Controller implements vscode.Disposable {
       { label: '$(rocket) Launch an agent…', description: 'tab · terminal · worktree', cmd: 'agent36.newAgent' },
       { label: s.agentMode ? '$(layout) Exit Agent Mode' : '$(layout) Enter Agent Mode', description: 'Ctrl+Alt+A', cmd: 'agent36.toggleAgentMode' },
       { label: '', kind: vscode.QuickPickItemKind.Separator },
+      { label: s.breakTime ? '$(coffee) End break' : '$(coffee) Take a break…', description: s.breakTime ? 'back to work' : 'agents keep working', cmd: s.breakTime ? 'agent36.endBreak' : 'agent36.takeBreak' },
       { label: '$(symbol-color) Select theme…', description: s.theme, cmd: 'agent36.selectTheme' },
       { label: snoozed ? '$(bell) Resume notifications' : '$(bell-slash) Snooze notifications…', cmd: 'agent36.snooze' },
       { label: '$(refresh) Refresh everything', cmd: 'agent36.refresh' },
@@ -922,6 +947,174 @@ class Controller implements vscode.Disposable {
     this.fire();
   }
 
+  // ─────────────────────────────────────────── files tree (lazy, per folder)
+  private indexFiles(files: string[]) {
+    const idx = new Map<string, { dirs: Map<string, number>; files: string[] }>();
+    const node = (p: string) => {
+      let n = idx.get(p);
+      if (!n) idx.set(p, (n = { dirs: new Map(), files: [] }));
+      return n;
+    };
+    for (const f of files) {
+      const parts = f.split('/');
+      const name = parts.pop()!;
+      node(parts.join('/')).files.push(name);
+      for (let i = 0; i < parts.length; i++) {
+        const parent = node(parts.slice(0, i).join('/'));
+        parent.dirs.set(parts[i], (parent.dirs.get(parts[i]) ?? 0) + 1);
+      }
+    }
+    this.fileIndex = idx;
+  }
+
+  private listDir(dir: string, q?: string): DirListing {
+    const key = this.state.arch.builtAt ?? '';
+    if (q !== undefined) {
+      const needle = q.trim().toLowerCase();
+      const matches: string[] = [];
+      let total = 0;
+      for (const f of this.graph?.files ?? []) {
+        if (!f.toLowerCase().includes(needle)) continue;
+        total++;
+        if (matches.length < 400) matches.push(f);
+      }
+      return { type: 'dir', key, q, matches, total };
+    }
+    const n = this.fileIndex.get(dir);
+    const FILES = 400;
+    const dirs = [...(n?.dirs ?? new Map<string, number>())].sort((a, b) => a[0].localeCompare(b[0]));
+    const files = [...(n?.files ?? [])].sort((a, b) => a.localeCompare(b));
+    return { type: 'dir', key, path: dir, dirs, files: files.slice(0, FILES), more: Math.max(0, files.length - FILES) };
+  }
+
+  // ─────────────────────────────────────────── breaks
+  private async takeBreak(minutes?: number, fx?: string) {
+    const cfg = vscode.workspace.getConfiguration('agent36');
+    if (this.state.breakTime) return this.endBreak(false);
+    if (minutes === undefined) {
+      const def = cfg.get<number>('break.minutes', 5);
+      const opts = [...new Set([def, 5, 10, 15, 25])].map((m) => ({ label: `$(coffee) ${m} minutes`, description: m === def ? 'default' : undefined, m }));
+      const pick = await vscode.window.showQuickPick([...opts, { label: '$(edit) Custom…', m: -1 }], { title: 'Take a break — your agents keep working', placeHolder: 'How long?' });
+      if (!pick) return;
+      minutes = pick.m;
+      if (minutes < 0) {
+        const v = await vscode.window.showInputBox({ title: 'Break length', prompt: 'Minutes (1–240)', value: String(def), validateInput: (x) => (/^\d+$/.test(x) && +x >= 1 && +x <= 240 ? undefined : 'Enter 1–240') });
+        if (!v) return;
+        minutes = Number(v);
+      }
+    }
+    minutes = Math.max(1, Math.min(240, Math.round(minutes)));
+    const FX: BreakFx[] = ['blackhole', 'shatter', 'warp'];
+    const want = fx ?? cfg.get<string>('break.animation', 'random');
+    const chosen = (FX as string[]).includes(want) ? (want as BreakFx) : FX[Math.floor(Math.random() * FX.length)];
+    const now = Date.now();
+    this.beginBreak({ startedAt: now, until: now + minutes * 60_000, minutes, fx: chosen }, true);
+  }
+
+  private beginBreak(b: BreakState, fresh: boolean) {
+    this.state.breakTime = b;
+    void this.ctx.workspaceState.update('agent36.break', b);
+    this.armBreakTimer();
+    if (this.breakTick) clearInterval(this.breakTick);
+    this.breakTick = setInterval(() => this.updateBreakItem(), 1000);
+    this.updateBreakItem();
+    if (fresh) {
+      this.openDashboard(false);
+      // hide the other editor groups so the break owns the screen; restored when it ends
+      if (vscode.window.tabGroups.all.length > 1)
+        setTimeout(() => {
+          void vscode.commands.executeCommand('workbench.action.toggleMaximizeEditorGroup').then(
+            () => (this.breakMaximized = true),
+            () => undefined,
+          );
+        }, 250);
+    }
+    this.fire();
+  }
+
+  private armBreakTimer() {
+    if (this.breakTimer) clearTimeout(this.breakTimer);
+    const b = this.state.breakTime;
+    if (b) this.breakTimer = setTimeout(() => this.endBreak(true), Math.max(0, b.until - Date.now()));
+  }
+
+  private extendBreak(minutes: number) {
+    const b = this.state.breakTime;
+    if (!b) return;
+    b.until += minutes * 60_000;
+    b.minutes += minutes;
+    this.state.breakTime = { ...b };
+    void this.ctx.workspaceState.update('agent36.break', this.state.breakTime);
+    this.armBreakTimer();
+    this.updateBreakItem();
+    this.fire();
+  }
+
+  private endBreak(timeUp: boolean) {
+    const b = this.state.breakTime;
+    if (!b) return;
+    this.state.breakTime = undefined;
+    void this.ctx.workspaceState.update('agent36.break', undefined);
+    if (this.breakTimer) clearTimeout(this.breakTimer);
+    if (this.breakTick) clearInterval(this.breakTick);
+    this.breakTimer = this.breakTick = undefined;
+    if (this.breakMaximized) {
+      this.breakMaximized = false;
+      void vscode.commands.executeCommand('workbench.action.toggleMaximizeEditorGroup').then(undefined, () => undefined);
+    }
+    this.focusSince = Date.now();
+    this.reminding = false;
+    this.updateBreakItem();
+    this.fire();
+    if (timeUp) {
+      const missed = this.state.inbox.filter((i) => Date.parse(i.ts) >= b.startedAt).length;
+      const waiting = this.state.agents.sessions.filter((x) => x.status === 'waiting').length;
+      const bits = [missed ? `${missed} new notification${missed > 1 ? 's' : ''}` : 'nothing new', waiting ? `${waiting} agent${waiting > 1 ? 's' : ''} need you` : ''].filter(Boolean);
+      void vscode.window.showInformationMessage(`☕ Break's over — ${bits.join(' · ')}.`, 'Open Mission Control').then((p) => p && this.openDashboard());
+    }
+  }
+
+  private breakEvery() {
+    return Math.max(0, vscode.workspace.getConfiguration('agent36').get<number>('break.remindEvery', 50));
+  }
+
+  private checkBreakReminder() {
+    const every = this.breakEvery();
+    if (!every || this.state.breakTime || this.reminding) return;
+    if (Date.now() - this.focusSince < every * 60_000) return;
+    this.reminding = true;
+    const def = vscode.workspace.getConfiguration('agent36').get<number>('break.minutes', 5);
+    void vscode.window
+      .showInformationMessage(`☕ ${every} minutes of supervising agents. Take a ${def}-minute break? They'll keep working.`, 'Take a break', 'In 10 min', 'Skip')
+      .then((p) => {
+        this.reminding = false;
+        if (p === 'Take a break') void this.takeBreak(def);
+        else if (p === 'In 10 min') this.focusSince = Date.now() - (every - 10) * 60_000;
+        else this.focusSince = Date.now();
+        this.updateBreakItem();
+      });
+  }
+
+  private updateBreakItem() {
+    const b = this.state.breakTime;
+    const every = this.breakEvery();
+    if (b) {
+      const left = Math.max(0, Math.ceil((b.until - Date.now()) / 1000));
+      this.breakItem.text = `$(coffee) ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      this.breakItem.tooltip = 'On a break — click to end it';
+      this.breakItem.command = 'agent36.endBreak';
+      this.breakItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+      this.state.nextBreakIn = 0;
+      return;
+    }
+    const next = every ? Math.max(0, Math.ceil(every - (Date.now() - this.focusSince) / 60_000)) : 0;
+    this.state.nextBreakIn = next;
+    this.breakItem.text = every ? `$(coffee) ${next}m` : '$(coffee)';
+    this.breakItem.tooltip = every ? `Next break suggested in ${next} min — click to take one now` : 'Take a break';
+    this.breakItem.command = 'agent36.takeBreak';
+    this.breakItem.backgroundColor = undefined;
+  }
+
   // ─────────────────────────────────────────── UI glue
   private openDashboard(preserveFocus = false, column?: vscode.ViewColumn) {
     DashboardPanel.show(this.ctx.extensionUri, () => this.state, (m) => this.onMessage(m), this.emitter.event, preserveFocus, column);
@@ -947,7 +1140,7 @@ class Controller implements vscode.Disposable {
     this.status.backgroundColor = waiting || failing || deployFail ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
   }
 
-  private onMessage(m: WebviewMessage) {
+  private onMessage(m: WebviewMessage, reply: (x: unknown) => void = () => {}) {
     switch (m.type) {
       case 'run': {
         const allowed = m.command.startsWith('agent36.') || allowedCommands(this.state.agents.tools).has(m.command);
@@ -1000,6 +1193,14 @@ class Controller implements vscode.Disposable {
         return;
       case 'openDashboard':
         this.openDashboard();
+        return;
+      case 'listDir':
+        reply(this.listDir(m.path ?? '', m.q));
+        return;
+      case 'break':
+        if (m.op === 'start') void this.takeBreak(m.minutes ?? vscode.workspace.getConfiguration('agent36').get<number>('break.minutes', 5), m.fx);
+        else if (m.op === 'extend') this.extendBreak(m.minutes ?? 5);
+        else this.endBreak(false);
         return;
     }
   }

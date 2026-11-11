@@ -96,5 +96,18 @@ exports.run = async function () {
   await vscode.commands.executeCommand('agent36.toggleAgentMode');
   await wait(800);
   console.log('agent mode off → minimap:', vscode.workspace.getConfiguration().get('editor.minimap.enabled'));
+
+  // breaks: start (with length + effect), extend, end
+  assert.ok(api.getState().nextBreakIn > 0, 'break reminder countdown');
+  await vscode.commands.executeCommand('agent36.takeBreak', 1, 'shatter');
+  await wait(600);
+  const b = api.getState().breakTime;
+  console.log('break:', b && `${b.minutes} min, fx=${b.fx}, ends in ${Math.round((b.until - Date.now()) / 1000)}s`);
+  assert.ok(b && b.fx === 'shatter' && b.minutes === 1, 'break started');
+  await vscode.commands.executeCommand('agent36.extendBreak', 2);
+  assert.strictEqual(api.getState().breakTime.minutes, 3, 'break extended');
+  await vscode.commands.executeCommand('agent36.endBreak');
+  await wait(400);
+  assert.strictEqual(api.getState().breakTime, undefined, 'break ended');
   console.log('ALL INTEGRATION CHECKS PASSED');
 };

@@ -41,7 +41,7 @@ Answering those means hopping between the terminal, GitHub, Vercel and five edit
 <td width="50%" valign="top">
 
 ### ◈ Inbox & notification center
-One feed for everything that needs a human: **CI failures**, **failed deploys**, **production releases**, **agents waiting for permission**, **agents that finished**, **"changes requested" reviews**, **new modules** and **bursts of agent edits**. It has its own sidebar panel with a badge, a status-bar bell and snooze, and urgent items also appear as pop-ups.
+One feed for everything that needs a human: **CI failures**, **failed deploys**, **production releases**, **agents waiting for permission**, **agents that finished**, **"changes requested" reviews**, **new modules** and **bursts of agent edits**. It's an always-visible **rail** on the dashboard, its own sidebar panel with a badge, a status-bar bell and snooze, and urgent items also appear as pop-ups.
 
 </td>
 <td width="50%" valign="top">
@@ -71,11 +71,17 @@ Launch buttons cover **Copilot, Codex, Cline, Roo, Continue, Gemini, Amazon Q** 
 </tr>
 </table>
 
-### ⌬ A living map of your codebase
+### ⌬ Your codebase, alive
 
-The architecture is drawn as a **tree**, merged with live activity. Folders grow with size, glow when they change and pulse magenta while an agent is editing them. Changed files hang off their folder with `+/−` counts. Switch to **List** for a compact tree with `→ imports ← used-by` badges, or **Deps** for the module dependency graph. Filter by path in either view.
+The Codebase card opens on a **file tree** of every tracked file, loaded folder by folder so it stays instant on huge monorepos. Changed files light up with their status and `+/−`, agent edits glow magenta, and folders show how many changes they contain. Switch to **Map** for the architecture as a visual tree, where folders grow with size and pulse while an agent edits them, **List** for a compact tree with `→ imports ← used-by` badges, or **Deps** for the module dependency graph. The filter searches every file path.
 
 <img src="docs/assets/codebase-map.png" alt="Codebase map" width="100%" />
+
+### ☕ Take a break (it's more fun than it sounds)
+
+Agents don't get tired; you do. Hit **☕ Break**, pick a length and an exit effect, and watch your dashboard **fall into a black hole**, **shatter like glass**, or **jump to hyperspace**. A calm countdown takes over while your agents keep working, pop-ups are held, and when you're back everything reassembles with a *"while you were away"* summary. Optional reminders every 50 minutes.
+
+<p align="center"><img src="docs/assets/break-blackhole.gif" width="49%" alt="Black hole break effect" /> <img src="docs/assets/break-shatter.gif" width="49%" alt="Shatter break effect" /></p>
 
 ### ✦ Command bar
 Type a task and press <kbd>Enter</kbd>. The agent runs in a **Claude tab**, a **terminal**, or an **isolated git worktree** on its own branch, so parallel agents never collide. Press <kbd>/</kbd> from anywhere in the dashboard to jump to it.
@@ -132,6 +138,7 @@ Reload VS Code. Mission Control opens on startup, and the **Get started** checkl
 | <kbd>Ctrl+Alt+I</kbd> | Open notifications |
 | <kbd>Ctrl+Alt+A</kbd> | Toggle Agent Mode |
 | <kbd>Ctrl+Alt+N</kbd> | Launch an agent (tab · terminal · worktree · Codex · any CLI) |
+| <kbd>B</kbd> | Take a break (inside the dashboard) |
 | <kbd>?</kbd> | Shortcut help inside the dashboard |
 
 ## 🔒 Privacy
@@ -174,6 +181,7 @@ npm install
 npm run watch            # rebuild on change, then press F5 for an Extension Development Host
 npm run test:unit        # fast logic tests
 npm run test:integration # full test in a throwaway VS Code
+npm run preview          # screenshots + GIFs of every view into preview/ (needs Chrome or Edge)
 ```
 
 ## Inspiration

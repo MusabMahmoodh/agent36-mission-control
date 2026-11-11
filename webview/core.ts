@@ -10,7 +10,11 @@ export interface UiState {
   filter: string; // PR filter
   expanded: Record<string, boolean>; // agent cards
   open: Record<string, boolean>; // codebase folders
-  view: 'map' | 'list' | 'deps'; // codebase view
+  view: 'files' | 'map' | 'list' | 'deps'; // codebase view
+  fopen: Record<string, boolean>; // Files tree folders
+  brkMin: number; // break picker
+  brkFx: string;
+  v4?: boolean;
   tfilter: 'auto' | 'active' | 'all';
   ifilter: string; // inbox filter
   cbMode: 'tab' | 'terminal' | 'worktree';
@@ -21,12 +25,20 @@ export interface UiState {
 const saved = vscode.getState() || {};
 if (saved.view === 'tree') saved.view = 'list';
 if (saved.view === 'graph') saved.view = 'deps';
+if (!saved.v4) {
+  saved.view = 'files'; // 0.4: the Files tree is the default codebase view
+  saved.v4 = true;
+}
 
 export const ui: UiState = {
   filter: 'all',
   expanded: {},
   open: {},
-  view: 'map',
+  view: 'files',
+  fopen: {},
+  brkMin: 5,
+  brkFx: 'random',
+  v4: true,
   tfilter: 'auto',
   ifilter: 'all',
   cbMode: 'tab',

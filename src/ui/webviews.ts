@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import type { MissionState, WebviewMessage } from '../shared/types';
 
 export type ViewMode = 'full' | 'compact' | 'notifications';
-export type MessageHandler = (msg: WebviewMessage) => void;
+export type MessageHandler = (msg: WebviewMessage, reply: (m: unknown) => void) => void;
 
 function nonce() {
   let s = '';
@@ -84,7 +84,7 @@ export class DashboardPanel implements vscode.Disposable {
     panel.webview.html = getHtml(panel.webview, extUri, 'full', getState().theme);
     this.sync = new StateSync(panel.webview);
     this.disposables.push(
-      panel.webview.onDidReceiveMessage((m: WebviewMessage) => (m.type === 'ready' ? this.sync.post(getState(), true) : onMessage(m))),
+      panel.webview.onDidReceiveMessage((m: WebviewMessage) => (m.type === 'ready' ? this.sync.post(getState(), true) : onMessage(m, (x) => void panel.webview.postMessage(x)))),
       onState((s) => this.sync.post(s)),
       panel.onDidDispose(() => this.dispose()),
     );
@@ -127,7 +127,7 @@ export class SideViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     };
     badge(this.getState());
     this.disposables.push(
-      view.webview.onDidReceiveMessage((m: WebviewMessage) => (m.type === 'ready' ? sync.post(this.getState(), true) : this.onMessage(m))),
+      view.webview.onDidReceiveMessage((m: WebviewMessage) => (m.type === 'ready' ? sync.post(this.getState(), true) : this.onMessage(m, (x) => void view.webview.postMessage(x)))),
       this.onState((s) => {
         badge(s);
         if (view.visible) sync.post(s);

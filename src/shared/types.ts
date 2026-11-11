@@ -162,6 +162,28 @@ export interface DirNode {
   module: string;
 }
 
+export type BreakFx = 'blackhole' | 'shatter' | 'warp';
+
+export interface BreakState {
+  startedAt: number;
+  until: number;
+  minutes: number;
+  fx: BreakFx;
+}
+
+/** Reply to a listDir request: one folder of the file tree, or search results. */
+export interface DirListing {
+  type: 'dir';
+  key: string;
+  path?: string;
+  dirs?: [string, number][];
+  files?: string[];
+  more?: number;
+  q?: string;
+  matches?: string[];
+  total?: number;
+}
+
 export interface MissionState {
   workspace: string;
   hasWorkspace: boolean;
@@ -173,6 +195,10 @@ export interface MissionState {
   inbox: InboxItem[];
   theme: string;
   snoozedUntil: number;
+  /** An active break (see agent36.takeBreak). */
+  breakTime?: BreakState;
+  /** Minutes until the next suggested break (0 = reminders off). */
+  nextBreakIn: number;
   git: GitState;
   deploys: DeployTarget[];
   agents: {
@@ -209,4 +235,6 @@ export type WebviewMessage =
   | { type: 'review'; files: string[]; title: string }
   | { type: 'setTheme'; theme: string }
   | { type: 'snooze'; minutes: number }
-  | { type: 'openDashboard' };
+  | { type: 'openDashboard' }
+  | { type: 'listDir'; path?: string; q?: string }
+  | { type: 'break'; op: 'start' | 'end' | 'extend'; minutes?: number; fx?: string };

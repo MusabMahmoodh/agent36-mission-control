@@ -13,6 +13,9 @@ Mission Control works with zero configuration. Everything below is optional.
 | `agent36.notifications.toasts` | `important` | `important` (failures + agents that need you), `all`, `off` |
 | `agent36.fixWith` | `tab` | Where **Fix with agent** runs: `tab`, `terminal`, `worktree` |
 | `agent36.agentMode.applyTheme` | `true` | Apply the matching VS Code color theme in Agent Mode |
+| `agent36.break.minutes` | `5` | Default break length in minutes |
+| `agent36.break.animation` | `random` | `random`, `blackhole`, `shatter`, `warp` |
+| `agent36.break.remindEvery` | `50` | Suggest a break after this many minutes of focus (`0` = off) |
 | `agent36.git.provider` | `auto` | `auto` (from the origin remote), `github`, `gitlab`, `none` |
 | `agent36.gitlab.host` | `https://gitlab.com` | Base URL for self-hosted GitLab |
 | `agent36.deploy` | `[]` | Deployment targets (prefer `.mission-control.json`, below) |
@@ -64,6 +67,7 @@ All commands are in the Command Palette under **Agent36**:
 | Ask an Agent… (command bar) | <kbd>Ctrl+Alt+K</kbd> |
 | Launch New Agent… | <kbd>Ctrl+Alt+N</kbd> |
 | Toggle Agent Mode | <kbd>Ctrl+Alt+A</kbd> |
+| Take a Break… · End Break · Extend Break by 5 Minutes | <kbd>B</kbd> in the dashboard |
 | Select Theme… · Snooze Notifications… · Mark All Notifications Read | |
 | Connect Git Provider… · Connect / Remove Deployment Platform… · Forget Stored Token… | |
 | Install Claude Code Live Hooks · Open .mission-control.json · Rebuild Architecture Map · Refresh Everything | |

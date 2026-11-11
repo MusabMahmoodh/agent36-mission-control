@@ -19,3 +19,4 @@ src/**
 test/**
 tsconfig.json
 webview/**
+preview/**
