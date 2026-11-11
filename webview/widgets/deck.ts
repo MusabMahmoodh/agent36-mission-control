@@ -944,7 +944,7 @@ export function renderDeck(s: MissionState, dirty: ReadonlySet<string> | null = 
   const need = (...keys: string[]) => !dirty || keys.some((k) => dirty.has(k));
   if (need('git', 'files')) renderGit(s);
   if (need('system')) renderSystem(s);
-  if (need('deploys', 'deploySuggest', 'deploysLoaded', 'services', 'servicesProposed', 'trusted')) renderDeploysMini(s);
+  if (need('deploys', 'deploySuggest', 'deploysLoaded', 'services', 'servicesProposed', 'trusted', 'dbEnvs')) renderDeploysMini(s);
   if (need('inbox', 'snoozedUntil', 'git', 'deploys', 'claudeInstalled', 'agents', 'triedAgentMode')) renderNotifsMini(s);
   if (need('todos')) renderTodo(s);
   if (need('agents')) renderStage(s);

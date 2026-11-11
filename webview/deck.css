@@ -779,3 +779,9 @@ body[data-theme='vscode'] .sess-q { background: var(--vscode-input-background); 
 .sv-err { margin-top: 6px; }
 .lnk.bad { color: var(--red); }
 body[data-theme='vscode'] .sv-f input, body[data-theme='vscode'] .sv-f select, body[data-theme='vscode'] .sv-f textarea { background: var(--vscode-input-background); color: var(--vscode-input-foreground); border-color: var(--vscode-input-border, transparent); }
+
+/* services · database */
+.svc-chip.db .codicon { font-size: 11px; margin-right: 1px; vertical-align: -1px; }
+.sv-note { margin: 2px 0 8px; font-size: 11px; line-height: 1.45; }
+.sv-note code { font-family: var(--vscode-editor-font-family); font-size: 10.5px; background: var(--vscode-textCodeBlock-background); padding: 0 3px; border-radius: 3px; }
+.sv-err[hidden] { display: none !important; }

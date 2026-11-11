@@ -147,6 +147,8 @@ export interface ServiceConfig {
   deploy?: { type: 'github-workflow' | 'gitlab-pipeline' | 'netlify' | 'vercel' | 'render'; workflow?: string; branch?: string; project?: string; team?: string };
   health?: { url: string; expect?: number; contains?: string; every?: number; headers?: Record<string, string> };
   check?: { command: string; every?: number };
+  /** a database: the env variable holding its connection (URL, Supabase URL or *_HOST); the value stays in .env */
+  db?: { env: string; every?: number };
   links?: { label: string; url: string }[];
 }
 
@@ -170,6 +172,9 @@ export interface ServiceState {
   config: ServiceConfig;
   health?: ServiceProbe;
   check?: ServiceProbe;
+  db?: ServiceProbe;
+  /** what the db variable points at: engine and host:port, no credentials */
+  dbInfo?: { kind: string; target: string };
   deploy?: { state: Health; label: string; at?: string; url?: string; sha?: string; branch?: string; behind?: number; error?: string };
 }
 
@@ -407,6 +412,8 @@ export interface MissionState {
   /** Configured services with their live state. */
   services?: ServiceState[];
   /** Services detected in the repo, offered when none are configured yet. */
+  /** env variables that look like a database connection (names and hosts only), for the service editor */
+  dbEnvs?: { name: string; kind: string; target: string; file: string }[];
   servicesProposed?: (ServiceConfig & { why: string[] })[];
   /** Custom check commands only run in trusted workspaces. */
   trusted?: boolean;

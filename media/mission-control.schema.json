@@ -189,6 +189,25 @@
                 }
               }
             }
+          },
+          "db": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "env"
+            ],
+            "description": "A database: the NAME of the env variable holding its connection (postgres://, mysql://, mongodb+srv://, redis://, a Supabase URL, DB_HOST, a SQLite file). The value stays in .env.",
+            "properties": {
+              "env": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "every": {
+                "type": "number",
+                "default": 120,
+                "minimum": 30
+              }
+            }
           }
         }
       }

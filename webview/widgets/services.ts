@@ -33,18 +33,29 @@ function deployChip(d: ServiceState['deploy'], cfg: ServiceConfig) {
   return `<a class="svc-chip ${st}" ${d.url ? `data-url="${esc(d.url)}"` : ''} title="${esc(`${cfg.deploy.workflow ?? cfg.deploy.type}${d.branch ? ` on ${d.branch}` : ''}${d.sha ? ` · ${d.sha}` : ''}\n${d.label} ${d.at ? new Date(d.at).toLocaleString() : ''}`)}"><i></i>${d.state === 'running' ? 'deploying' : d.state === 'ok' ? 'deployed' : d.state === 'fail' ? 'deploy failed' : esc(d.label)} ${d.at ? ago(d.at) : ''}${behind}</a>`;
 }
 
+function dbChip(v: ServiceState) {
+  if (!v.config.db) return '';
+  const info = v.dbInfo;
+  const p = v.db;
+  const label = esc(info?.kind ?? 'database');
+  const title = `${v.config.db.env}${info ? ` → ${info.target}` : ''}\n${v.config.db.env} is read from .env; the dashboard never sees the credentials.${p ? `\n${p.state === 'up' ? 'reachable' : 'down'} since ${new Date(p.since).toLocaleString()} · ${p.uptime}% of the last ${p.history.length} checks${p.note ? `\n${p.note}` : ''}` : ''}`;
+  if (!p) return `<span class="svc-chip unknown db" title="${esc(title)}"><i></i>${label} …</span>`;
+  return `<span class="svc-chip ${p.state} db" title="${esc(title)}"><i></i>${label} ${p.state === 'up' ? fmtMs(p.ms) : esc(p.note ?? 'down')}</span>`;
+}
+
 /** Body of the Services card; null = no services or proposals (the caller shows platform deploys instead). */
 export function servicesCardHtml(s: MissionState): string | null {
   const list = s.services ?? [];
   if (list.length)
     return `${list
       .map((v) => {
-        const worst = [v.health?.state, v.check?.state, v.deploy?.state === 'fail' ? 'down' : undefined].includes('down') ? 'down' : v.health?.state === 'up' || v.check?.state === 'up' ? 'up' : 'unknown';
+        const worst = [v.health?.state, v.check?.state, v.db?.state, v.deploy?.state === 'fail' ? 'down' : undefined].includes('down') ? 'down' : v.health?.state === 'up' || v.check?.state === 'up' || v.db?.state === 'up' ? 'up' : 'unknown';
         return `<div class="svc ${worst}" data-svc-edit="${v.index}" title="Click to see details or edit">
           <span class="svc-dot"></span>
           <div class="svc-main"><b>${esc(v.name)}</b><div class="svc-chips">
             ${v.config.health ? probeChip('', v.health, v.config.health.url) : ''}
             ${deployChip(v.deploy, v.config)}
+            ${dbChip(v)}
             ${v.config.check ? (s.trusted === false ? '<span class="svc-chip unknown" title="Custom checks only run in trusted workspaces"><i></i>check: workspace not trusted</span>' : probeChip('check', v.check, v.config.check.command)) : ''}
             ${(v.config.links ?? []).map((l) => `<a class="svc-link" data-url="${esc(l.url)}">${esc(l.label)} ↗</a>`).join('')}
           </div></div>
@@ -55,7 +66,7 @@ export function servicesCardHtml(s: MissionState): string | null {
   const prop = s.servicesProposed ?? [];
   if (prop.length)
     return `<div class="svc-prop"><b>${prop.length} service${prop.length === 1 ? '' : 's'} found in this repo</b>
-      ${prop.map((p) => `<div class="svc-prop-row"><i class="codicon codicon-server-process"></i><span><b>${esc(p.name)}</b><small>${esc([p.deploy?.workflow ? `ships with "${p.deploy.workflow}"` : p.deploy?.type, p.health?.url].filter(Boolean).join(' · '))}</small></span></div>`).join('')}
+      ${prop.map((p) => `<div class="svc-prop-row"><i class="codicon codicon-${p.db ? 'database' : 'server-process'}"></i><span><b>${esc(p.name)}</b><small>${esc([p.deploy?.workflow ? `ships with "${p.deploy.workflow}"` : p.deploy?.type, p.health?.url, p.db ? `from ${p.db.env}` : ''].filter(Boolean).join(' · '))}</small></span></div>`).join('')}
       <div class="svc-foot"><button class="btn xs primary" data-svc-edit="setup">Review &amp; set up</button><a class="lnk" data-svc-edit="new">or add one yourself</a></div></div>`;
   return null;
 }
@@ -88,6 +99,7 @@ export function serviceEditBody(s: MissionState): string {
           (p, i) => `<label class="svc-pick"><input type="checkbox" data-svc-pick="${i}" ${editing!.picks[i] ? 'checked' : ''}/><span><b>${esc(p.name)}</b>
           ${p.deploy ? `<small>ships with: ${esc(p.deploy.workflow ? `GitHub workflow "${p.deploy.workflow}"${p.deploy.branch ? ` on ${p.deploy.branch}` : ''}` : p.deploy.type)}</small>` : ''}
           ${p.health ? `<small>lives at: ${esc(p.health.url)}${p.health.contains ? ` (must contain "${esc(p.health.contains)}")` : ''}</small>` : ''}
+          ${p.db ? `<small>database: ${esc(s.dbEnvs?.find((x) => x.name === p.db!.env)?.target ?? '')} via ${esc(p.db.env)} (only the variable name is saved)</small>` : ''}
           <small class="dim">found in ${esc(p.why.join(', '))}</small></span></label>`,
         )
         .join('')}
@@ -106,8 +118,12 @@ export function serviceEditBody(s: MissionState): string {
     ${field('sv-url', 'Health URL', d.health?.url, 'any URL; checked on an interval', 'url', 'https://api.example.com/health')}
     <div class="sv-row">${field('sv-expect', 'Expect status', d.health?.expect ?? 200, '', 'number')}${field('sv-every', 'Every (s)', d.health?.every ?? 60, '', 'number')}</div>
     ${field('sv-contains', 'Response must contain', d.health?.contains, 'optional, e.g. healthy', 'text', '')}
+    <div class="sv-sec"><b><i class="codicon codicon-database"></i> Database</b> <small class="dim">can it reach its data?</small></div>
+    <label class="sv-f"><span>Connection variable<small>the name in .env; its value (with the password) stays there</small></span><input id="sv-db" list="sv-db-list" value="${esc(d.db?.env ?? '')}" placeholder="${esc(s.dbEnvs?.[0]?.name ?? 'DATABASE_URL')}" autocomplete="off" spellcheck="false" /></label>
+    <datalist id="sv-db-list">${(s.dbEnvs ?? []).map((x) => `<option value="${esc(x.name)}">${esc(`${x.kind} · ${x.target} (${x.file})`)}</option>`).join('')}</datalist>
+    <p class="sv-note dim">${s.dbEnvs?.length ? `Found: ${s.dbEnvs.map((x) => `<b>${esc(x.name)}</b> (${esc(x.kind)})`).join(', ')}. ` : ''}Any engine: postgres://, mysql://, mongodb(+srv)://, redis://, sqlserver://, a Supabase URL, DB_HOST + DB_PORT, or a SQLite file. Checks the server answers (no login); for a full login test use a custom check like <code>psql "$DATABASE_URL" -c "select 1"</code>.</p>
     <div class="sv-sec"><b><i class="codicon codicon-terminal"></i> Custom check</b> <small class="dim">anything else (exit 0 = up)</small></div>
-    ${field('sv-cmd', 'Command', d.check?.command, 'runs in the project folder; trusted workspaces only', 'text', 'ssh vm "pm2 jlist" | grep online')}
+    ${field('sv-cmd', 'Command', d.check?.command, 'runs in the project folder with its .env loaded; trusted workspaces only', 'text', 'ssh vm "pm2 jlist" | grep online')}
     ${field('sv-cevery', 'Every (s)', d.check?.every ?? 300, '', 'number')}
     <label class="sv-f"><span>Links<small>one per line: Label | https://…</small></span><textarea id="sv-links" rows="2" spellcheck="false">${esc(linkText)}</textarea></label>
     <div class="err sv-err" id="sv-err" hidden></div>
@@ -124,6 +140,7 @@ export function serviceEditLive(s: MissionState) {
     p ? `<span class="sv-hist" title="last ${p.history.length} checks">${p.history.map((x) => `<i class="${x < 0 ? 'down' : ''}" style="height:${x < 0 ? 100 : Math.max(15, Math.min(100, (x / Math.max(...p.history, 1)) * 100))}%"></i>`).join('')}</span>` : '';
   const html = `${v.health ? `<div class="sv-lv">${probeChip('health', v.health, v.config.health!.url)}${spark(v.health)}<span class="dim">${v.health ? `${v.health.uptime}% up · checked ${ago(new Date(v.health.checkedAt).toISOString())}` : ''}</span></div>` : ''}
     ${v.config.deploy ? `<div class="sv-lv">${deployChip(v.deploy, v.config)}${v.deploy?.url ? `<a class="lnk" data-url="${esc(v.deploy.url)}">open run ↗</a>` : ''}</div>` : ''}
+    ${v.config.db ? `<div class="sv-lv">${dbChip(v)}${spark(v.db)}<span class="dim">${esc(v.dbInfo?.target ?? '')}</span></div>` : ''}
     ${v.check ? `<div class="sv-lv">${probeChip('check', v.check, v.config.check!.command)}${spark(v.check)}</div>` : ''}`;
   if (el.innerHTML !== html) el.innerHTML = html;
 }
@@ -148,13 +165,16 @@ export function serviceSave(kind: string, s: MissionState): { services?: Service
   if (type) cfg.deploy = { type, workflow: val('sv-wf') || undefined, branch: val('sv-branch') || undefined, project: val('sv-proj') || undefined, team: editing?.draft.deploy?.team };
   if (type === 'github-workflow' && !cfg.deploy?.workflow) return { error: 'Which workflow ships it? Use its name in GitHub Actions.' };
   if (url) cfg.health = { url, expect: Number(val('sv-expect')) || 200, contains: val('sv-contains') || undefined, every: Number(val('sv-every')) || 60, headers: editing?.draft.health?.headers };
+  const dbEnv = val('sv-db');
+  if (dbEnv && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(dbEnv)) return { error: 'Database: enter the variable NAME (e.g. DATABASE_URL), not its value. The connection string stays in .env.' };
+  if (dbEnv) cfg.db = { env: dbEnv, every: editing?.draft.db?.every };
   if (val('sv-cmd')) cfg.check = { command: val('sv-cmd'), every: Number(val('sv-cevery')) || 300 };
   const links = val('sv-links')
     .split('\n')
     .map((l) => l.split('|').map((x) => x.trim()))
     .filter(([l, u]) => l && u);
   if (links.length) cfg.links = links.map(([label, url2]) => ({ label, url: url2 }));
-  if (!cfg.deploy && !cfg.health && !cfg.check) return { error: 'Add at least one: a pipeline, a health URL or a custom check.' };
+  if (!cfg.deploy && !cfg.health && !cfg.check && !cfg.db) return { error: 'Add at least one: a pipeline, a health URL, a database or a custom check.' };
   const next = [...current];
   if (editing?.index === 'new') next.push(cfg);
   else next[editing!.index as number] = cfg;

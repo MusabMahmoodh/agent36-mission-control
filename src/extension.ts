@@ -15,7 +15,7 @@ import { liveProcesses } from './agents/live';
 import { FileMetrics } from './workspace/insights';
 import { SystemMonitor } from './workspace/system';
 import { scanDevServers } from './workspace/devservers';
-import { detectServices, ServiceMonitor, serviceId } from './workspace/services';
+import { dbCandidates, detectServices, ServiceMonitor, serviceId } from './workspace/services';
 import { readClaudeJson, UsageScanner } from './agents/usage';
 import { readMcp } from './agents/mcp';
 import { HookFeed, hooksInstalled, installHooks } from './agents/hooks';
@@ -664,11 +664,11 @@ class Controller implements vscode.Disposable {
     this.svcMon ??= new ServiceMonitor(this.root, () => vscode.workspace.isTrusted, (id, kind, prev, r) => {
       const svc = this.cfg.services.find((c, i) => serviceId(c, i) === id);
       if (!svc || prev === undefined) return; // first result: nothing changed yet
-      const what = kind === 'health' ? svc.health?.url : svc.check?.command;
+      const what = kind === 'health' ? svc.health?.url : kind === 'db' ? `database (${svc.db?.env})` : svc.check?.command;
       if (r.state === 'down')
         this.inbox.push({ id: `svc:${id}:${kind}`, severity: 'error', source: 'deploy', title: `${svc.name} is down`, detail: `${r.note ?? 'check failed'} · ${what}`, actions: [
           ...(svc.health?.url ? [{ label: 'Open', kind: 'url' as const, value: svc.health.url }] : []),
-          { label: 'Fix with agent', kind: 'fix' as const, prompt: `The service "${svc.name}" is failing its ${kind === 'health' ? 'health check' : 'custom check'} (${what}): ${r.note ?? 'no detail'}. Find out why and fix it. Check recent deploys and logs first.`, primary: true },
+          { label: 'Fix with agent', kind: 'fix' as const, prompt: `The service "${svc.name}" is failing its ${kind === 'health' ? 'health check' : kind === 'db' ? 'database connection check' : 'custom check'} (${what}): ${r.note ?? 'no detail'}. Find out why and fix it. Check recent deploys and logs first.`, primary: true },
         ] });
       else this.inbox.push({ id: `svc:${id}:${kind}:up`, severity: 'success', source: 'deploy', title: `${svc.name} recovered`, detail: `${r.ms ?? '?'} ms · ${what}`, actions: [] });
     });
@@ -683,12 +683,14 @@ class Controller implements vscode.Disposable {
     });
     this.svcMon?.prune(list.map((x) => x.id));
     const proposed = list.length || !this.root ? undefined : detectServices(this.root);
-    const next = JSON.stringify([list, proposed, vscode.workspace.isTrusted]);
+    const dbEnvs = this.root ? dbCandidates(this.root) : [];
+    const next = JSON.stringify([list, proposed, vscode.workspace.isTrusted, dbEnvs]);
     if (next === this.lastServices) return;
     this.lastServices = next;
     this.state.services = list;
     this.state.servicesProposed = proposed;
     this.state.trusted = vscode.workspace.isTrusted;
+    this.state.dbEnvs = dbEnvs;
     this.fire();
   }
   private lastServices = '';
