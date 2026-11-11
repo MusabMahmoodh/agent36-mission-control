@@ -144,6 +144,7 @@ class Controller implements vscode.Disposable {
     reg('agent36.takeBreak', (minutes?: number, fx?: string) => this.takeBreak(minutes, fx));
     reg('agent36.endBreak', () => this.endBreak(false));
     reg('agent36.extendBreak', (minutes?: number) => this.extendBreak(minutes ?? 5));
+    reg('agent36.openSession', (id?: string) => this.openClaudeSession(id));
     reg('agent36.markAllRead', () => {
       this.inbox.op('readAll');
       this.fire();
@@ -859,7 +860,7 @@ class Controller implements vscode.Disposable {
     prompt = prompt.trim();
     if (mode === 'tab' && this.state.claudeInstalled) {
       try {
-        await vscode.commands.executeCommand('claude-vscode.editor.open', undefined, prompt || undefined, this.state.agentMode ? vscode.ViewColumn.Two : undefined);
+        await this.openClaudeSession(undefined, prompt || undefined);
         if (prompt) void vscode.env.clipboard.writeText(prompt);
         return;
       } catch (e) {
@@ -943,6 +944,8 @@ class Controller implements vscode.Disposable {
         this.onMessage({ type: 'reveal', path: a.value ?? '(root)' });
         return;
       case 'command':
+        // notifications saved by older versions still name Claude's command: open beside the dashboard
+        if (a.value === 'claude-vscode.editor.open') return this.openClaudeSession(a.args?.[0] as string | undefined);
         if (a.value && (a.value.startsWith('agent36.') || a.value.startsWith('claude-vscode.') || allowedCommands(this.state.agents.tools).has(a.value)))
           await vscode.commands.executeCommand(a.value, ...(a.args ?? [])).then(undefined, (e) => this.log(errMsg(e)));
         return;
@@ -1227,6 +1230,25 @@ class Controller implements vscode.Disposable {
     await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.Beside, preview: true });
   }
 
+  /**
+   * Open a Claude Code session (an id) or a new one, never in the dashboard's editor group:
+   * Agent Mode → Claude's slot (column 2); otherwise beside the dashboard.
+   */
+  private async openClaudeSession(id?: string, prompt?: string) {
+    const dashCol = DashboardPanel.current?.panel.viewColumn;
+    let col: vscode.ViewColumn = this.state.agentMode ? vscode.ViewColumn.Two : vscode.ViewColumn.Beside;
+    if (!this.state.agentMode && dashCol) {
+      // prefer an existing group next to the dashboard, so repeated opens don't keep splitting
+      const other = vscode.window.tabGroups.all.find((g) => g.viewColumn !== dashCol);
+      if (other) col = other.viewColumn;
+    }
+    try {
+      await vscode.commands.executeCommand('claude-vscode.editor.open', id, prompt, col);
+    } catch (e) {
+      vscode.window.showErrorMessage(`Claude Code: ${errMsg(e)}`);
+    }
+  }
+
   private breakEvery() {
     return Math.max(0, vscode.workspace.getConfiguration('agent36').get<number>('break.remindEvery', 50));
   }
@@ -1299,6 +1321,10 @@ class Controller implements vscode.Disposable {
         const allowed = m.command.startsWith('agent36.') || allowedCommands(this.state.agents.tools).has(m.command);
         if (!allowed) {
           this.log(`Blocked command from webview: ${m.command}`);
+          return;
+        }
+        if (m.command === 'claude-vscode.editor.open') {
+          void this.openClaudeSession(m.args?.[0] as string | undefined, m.args?.[1] as string | undefined);
           return;
         }
         void vscode.commands.executeCommand(m.command, ...(m.args ?? [])).then(undefined, (e) => vscode.window.showErrorMessage(errMsg(e)));

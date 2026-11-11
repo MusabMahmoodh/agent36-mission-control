@@ -134,7 +134,7 @@ export class Inbox {
     for (const s of sessions) {
       const prev = this.agent.get(s.id);
       if (this.agentLoaded && prev !== undefined && prev !== s.status) {
-        const openAgent: InboxAction = { label: 'Open session', kind: 'command', value: 'claude-vscode.editor.open', args: [s.id] };
+        const openAgent: InboxAction = { label: 'Open session', kind: 'command', value: 'agent36.openSession', args: [s.id] };
         if (s.status === 'waiting') {
           this.push({ id: `agent:${s.id}`, severity: 'warn', source: 'agent', title: `${s.title} needs you`, detail: s.statusNote, actions: [{ ...openAgent, primary: true }] });
         } else if (prev === 'working' && s.status === 'idle') {

@@ -218,6 +218,11 @@
         "command": "agent36.extendBreak",
         "title": "Extend Break by 5 Minutes",
         "category": "Agent36"
+      },
+      {
+        "command": "agent36.openSession",
+        "title": "Open Claude Session",
+        "category": "Agent36"
       }
     ],
     "menus": {
@@ -246,6 +251,12 @@
           "command": "agent36.snooze",
           "when": "view == agent36.notifications",
           "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "agent36.openSession",
+          "when": "false"
         }
       ]
     },
