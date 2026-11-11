@@ -32,9 +32,8 @@ export function deckShell(codeCard: string) {
     </aside>
     <main class="colC">
       <section class="hero" id="hero">
-        <div class="hero-top" id="hero-top"></div>
+        <div class="hero-top"><div class="hero-l" id="hero-top"></div><div class="tiles" id="kpis"></div><div class="hero-r" id="hero-r"></div></div>
         <div class="stage" id="stage"></div>
-        <div class="tiles" id="kpis"></div>
       </section>
       <div id="cmdslot"></div>
       <section class="card dk agentx" id="d-agent">
@@ -284,14 +283,26 @@ function renderDeploysMini(s: MissionState) {
   const failing = latest.some(([, d]) => d.status === 'fail');
   const running = latest.some(([, d]) => d.status === 'running');
   const health = !s.deploys.length ? '' : failing ? '<span class="spill bad">Failing</span>' : running ? '<span class="spill vio">Deploying</span>' : latest.length ? '<span class="spill ok">● Healthy</span>' : '';
-  setHtml('h-d-deploys', health + (s.deploys[0]?.consoleUrl ? viewAll(`data-url="${esc(s.deploys[0].consoleUrl)}"`) : cmd('＋', 'agent36.connectDeploy', [], 'xs icon', 'Connect a platform')));
+  setHtml(
+    'h-d-deploys',
+    health + (s.deploys[0]?.consoleUrl ? viewAll(`data-url="${esc(s.deploys[0].consoleUrl)}"`) : '') + cmd('<i class="codicon codicon-add"></i>', 'agent36.connectDeploy', [], 'xs icon', 'Connect a platform (Netlify, Vercel, Render, CI)'),
+  );
+  const suggest = s.deploySuggest
+    ? `<div class="dep-suggest"><span>This repo has <code>${esc(s.deploySuggest.file)}</code>.</span>${cmd(`Connect ${esc(s.deploySuggest.name)}`, 'agent36.connectDeploy', [s.deploySuggest.id], 'xs primary')}</div>`
+    : '';
   if (!s.deploys.length) {
-    setHtml('b-d-deploys', `<div class="empty sm">${cmd('Connect Vercel / Netlify / Render', 'agent36.connectDeploy', [], 'primary')}</div>`);
+    setHtml('b-d-deploys', suggest || `<div class="empty sm">${cmd('Connect Vercel / Netlify / Render', 'agent36.connectDeploy', [], 'primary')}</div>`);
     return;
   }
+  // targets that have nothing to list say why (still checking, no runs yet), instead of an empty card
+  const quiet = s.deploys
+    .filter((t) => !t.error && !t.deployments.length)
+    .map((t) => `<div class="mrow dep-quiet"><span class="dep-ic idle">◆</span><span class="mtxt"><b>${esc(t.label)}</b><small>${s.deploysLoaded === false || (!t.connected && !s.deploysLoaded) ? 'checking…' : t.provider === 'github-actions' ? 'no workflow runs in this repository yet' : 'no deployments yet'}</small></span>${t.consoleUrl ? `<a class="lnk" data-url="${esc(t.consoleUrl)}">open ↗</a>` : ''}</div>`)
+    .join('');
   setHtml(
     'b-d-deploys',
     errs.map((t) => `<div class="err">⚠ ${esc(t.label)}: ${esc(t.error)}</div>`).join('') +
+      quiet +
       latest
         .slice(0, 4)
         .map(
@@ -301,7 +312,7 @@ function renderDeploysMini(s: MissionState) {
           <span class="dep-st ${d.status}">${d.status === 'ok' ? 'Live' : esc(d.statusText || d.status)} · ${agoEl(d.createdAt, 'ago')}</span>
         </div>`,
         )
-        .join(''),
+        .join('') + suggest,
   );
 }
 
@@ -445,9 +456,12 @@ function renderStage(s: MissionState) {
   const waiting = s.agents.sessions.filter((x) => x.status === 'waiting').length;
   setHtml(
     'hero-top',
-    `<h2 class="hero-h"><i class="codicon codicon-robot"></i> Agents</h2><span class="live-chip ${working ? 'on' : ''}"><i></i>${working ? `Live · ${working} agent${working > 1 ? 's' : ''} working` : waiting ? `${waiting} agent${waiting > 1 ? 's' : ''} waiting for you` : 'Standing by'}</span>
-     <a class="lnk snd ${s.sound === false ? 'off' : ''}" data-sound="${s.sound === false ? 1 : 0}" title="${s.sound === false ? 'Sounds off: click to chime when an agent finishes' : 'Sounds on: a chime when an agent finishes, a ping when one needs you'}"><i class="codicon codicon-${s.sound === false ? 'mute' : 'unmute'}"></i></a>
-     <span class="rt-chip"><span class="eq"><i></i><i></i><i></i><i></i></span>${s.agents.hooksLive ? 'Real-time' : 'Transcripts'}</span>${expandBtn('hero')}`,
+    `<h2 class="hero-h"><i class="codicon codicon-robot"></i> Agents</h2><span class="live-chip ${working ? 'on' : ''}"><i></i>${working ? `Live · ${working} agent${working > 1 ? 's' : ''} working` : waiting ? `${waiting} agent${waiting > 1 ? 's' : ''} waiting for you` : 'Standing by'}</span>`,
+  );
+  setHtml(
+    'hero-r',
+    `<a class="lnk snd ${s.sound === false ? 'off' : ''}" data-sound="${s.sound === false ? 1 : 0}" title="${s.sound === false ? 'Sounds off: click to chime when an agent finishes' : 'Sounds on: a chime when an agent finishes, a ping when one needs you'}"><i class="codicon codicon-${s.sound === false ? 'mute' : 'unmute'}"></i></a>
+     <span class="rt-chip" title="${s.agents.hooksLive ? 'Live hook events from Claude Code' : 'Reading Claude Code transcripts'}"><span class="eq"><i></i><i></i><i></i><i></i></span>${s.agents.hooksLive ? 'Real-time' : 'Transcripts'}</span>${expandBtn('hero')}`,
   );
   // pad with sleeping placeholders so the stage always has a cast of three
   const cast: (AgentSession | undefined)[] = [...list];
@@ -480,42 +494,33 @@ function ring(pct: number, label: string) {
   return `<svg class="ring" viewBox="0 0 56 56"><circle cx="28" cy="28" r="${r}" class="ring-bg"/><circle cx="28" cy="28" r="${r}" class="ring-fg" style="stroke:${tone}" stroke-dasharray="${((Math.min(100, pct) / 100) * c).toFixed(1)} ${c.toFixed(1)}"/><text x="28" y="32" text-anchor="middle">${label}</text></svg>`;
 }
 
+/** The four KPIs as small glass pills in the Agents card's header; details in tooltips, popovers on click. */
 function renderTiles(s: MissionState) {
   const ss = s.agents.sessions;
   const working = ss.filter((x) => x.status === 'working').length;
   const waiting = ss.filter((x) => x.status === 'waiting').length;
   const running = ss.filter((x) => (x.alive && x.status !== 'done') || x.status === 'working' || x.status === 'waiting');
   const busy = running.filter((x) => x.status === 'working' || x.status === 'waiting').length;
-  const total = new Array(20).fill(0);
-  for (const a of ss) (a.spark ?? []).forEach((v, i) => (total[i] += v));
-  const tile = (ico: string, value: string, label: string, foot: string, tone = '', attrs = '') =>
-    `<div class="tile ${tone}" ${attrs}><span class="tile-ic">${ico}</span><div class="tile-v">${value}</div><div class="tile-l">${label}</div><div class="tile-f">${foot}</div></div>`;
+  const chip = (ico: string, value: string, label: string, tip: string, tone = '', attrs = '') =>
+    `<div class="tile ${tone}" ${attrs} title="${esc(tip)}"><span class="tile-ic"><i class="codicon codicon-${ico}"></i></span><b class="tile-v">${value}</b><span class="tile-l">${label}</span></div>`;
 
   const m = s.mcp;
   const inUse = m?.servers.filter((x) => x.active) ?? [];
   const limits = s.usage?.plan?.limits ?? [];
   const lim = limits[usageIdx % Math.max(1, limits.length)];
+  const pct = lim ? Math.round(lim.percent) : 0;
+  const usageTip = lim
+    ? `${lim.label}: ${pct}% used · ${resetText(lim.resetsAt)}${limits.length > 1 ? `\n(${limits.length} limits take turns here; click for all of them)` : ''}`
+    : s.usage?.available
+      ? `${fmtTok(s.usage.week)} tokens in 7 days · run /usage in Claude Code once to see plan limits`
+      : 'Claude usage · run /usage in Claude Code once';
   setHtml(
     'kpis',
     [
-      tile('<i class="codicon codicon-zap"></i>', `${working}`, 'Agents active', waiting ? `<b class="warn">${waiting} need you</b>` : sparkSvg('total', total, 120, 20, 'var(--green)'), waiting ? 'warn' : working ? 'live' : ''),
-      tile(
-        '<i class="codicon codicon-robot"></i>',
-        `${running.length}`,
-        `Running session${running.length === 1 ? '' : 's'}`,
-        running.length ? `${busy} busy · ${running.length - busy} idle` : '<span class="dim">none right now</span>',
-        waiting ? 'warn' : '',
-        'data-pop="sessions" id="t-sessions" title="Show running sessions"',
-      ),
-      tile(
-        '<i class="codicon codicon-plug"></i>',
-        m ? `${m.configured}` : '—',
-        'MCP servers',
-        inUse.length ? `<span class="ok">● ${esc(inUse.map((x) => x.name).join(', ').slice(0, 40))}</span>` : m?.servers.length ? '<span class="dim">none in use</span>' : '<span class="dim">none configured</span>',
-        inUse.length ? 'live' : '',
-        'data-pop="mcp" id="t-mcp" title="MCP servers"',
-      ),
-      `<div class="tile usage-tile" data-pop="usage" id="t-usage" title="Claude usage">${ring(lim?.percent ?? 0, lim ? `${Math.round(lim.percent)}%` : '—')}<div class="tile-l">${lim ? esc(lim.label) : 'Claude usage'}</div><div class="tile-f">${lim ? esc(resetText(lim.resetsAt)) || '&nbsp;' : s.usage?.available ? `${fmtTok(s.usage.week)} tokens / 7 days` : '<span class="dim">run /usage once</span>'}</div>${limits.length > 1 ? `<span class="rot-dots">${limits.map((_, i) => `<i class="${i === usageIdx % limits.length ? 'on' : ''}"></i>`).join('')}</span>` : ''}</div>`,
+      chip('zap', `${working}`, waiting ? `active · <b class="warn">${waiting} need you</b>` : 'active', `${working} agent${working === 1 ? '' : 's'} working now${waiting ? ` · ${waiting} waiting for you` : ''}`, waiting ? 'warn' : working ? 'live' : ''),
+      chip('robot', `${running.length}`, `session${running.length === 1 ? '' : 's'}`, running.length ? `${busy} busy · ${running.length - busy} idle · click to pick one or start a new one` : 'No running sessions · click to pick a recent one or start a new one', waiting ? 'warn' : '', 'data-pop="sessions" id="t-sessions"'),
+      chip('plug', m ? `${m.configured}` : '—', 'MCP', inUse.length ? `MCP in use: ${inUse.map((x) => x.name).join(', ')}` : m?.servers.length ? `${m.configured} MCP servers configured, none in use right now` : 'No MCP servers configured for Claude Code', inUse.length ? 'live' : '', 'data-pop="mcp" id="t-mcp"'),
+      `<div class="tile usage-tile ${pct >= 85 ? 'bad' : pct >= 60 ? 'warn' : ''}" data-pop="usage" id="t-usage" title="${esc(usageTip)}">${ring(lim?.percent ?? 0, '')}<b class="tile-v">${lim ? `${pct}%` : '—'}</b><span class="tile-l">${lim ? esc(lim.label) : 'usage'}</span></div>`,
     ].join(''),
   );
 }
@@ -917,7 +922,7 @@ export function renderDeck(s: MissionState, dirty: ReadonlySet<string> | null = 
   const need = (...keys: string[]) => !dirty || keys.some((k) => dirty.has(k));
   if (need('git', 'files')) renderGit(s);
   if (need('system')) renderSystem(s);
-  if (need('deploys')) renderDeploysMini(s);
+  if (need('deploys', 'deploySuggest', 'deploysLoaded')) renderDeploysMini(s);
   if (need('inbox', 'snoozedUntil', 'git', 'deploys', 'claudeInstalled', 'agents', 'triedAgentMode')) renderNotifsMini(s);
   if (need('todos')) renderTodo(s);
   if (need('agents')) renderStage(s);

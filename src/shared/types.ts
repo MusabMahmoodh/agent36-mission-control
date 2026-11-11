@@ -366,6 +366,10 @@ export interface MissionState {
   previewUrl?: string;
   git: GitState;
   deploys: DeployTarget[];
+  /** A platform this repo looks deployed with (netlify.toml, vercel.json, render.yaml) that isn't connected yet. */
+  deploySuggest?: { id: string; name: string; file: string };
+  /** False until the first deployment refresh has finished. */
+  deploysLoaded?: boolean;
   agents: {
     sessions: AgentSession[];
     tools: AgentTool[];

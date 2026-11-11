@@ -127,7 +127,7 @@ class Controller implements vscode.Disposable {
     reg('agent36.newAgent', () => this.newAgent());
     reg('agent36.toggleAgentMode', () => this.toggleAgentMode());
     reg('agent36.connectGit', () => this.connectGit());
-    reg('agent36.connectDeploy', () => this.connectDeploy());
+    reg('agent36.connectDeploy', (preset?: string) => this.connectDeploy(preset));
     reg('agent36.removeDeploy', () => this.removeDeploy());
     reg('agent36.disconnect', () => this.disconnect());
     reg('agent36.installClaudeHooks', () => this.installClaudeHooks());
@@ -564,7 +564,20 @@ class Controller implements vscode.Disposable {
     return [];
   }
 
+  /** netlify.toml / vercel.json / render.yaml in the repo, for a platform that isn't connected yet. */
+  private detectDeploy(): MissionState['deploySuggest'] {
+    if (!this.root) return undefined;
+    const has = (f: string) => fs.existsSync(path.join(this.root!, f));
+    const found = [
+      { id: 'netlify', name: 'Netlify', file: ['netlify.toml', '.netlify'].find(has) },
+      { id: 'vercel', name: 'Vercel', file: ['vercel.json', '.vercel'].find(has) },
+      { id: 'render', name: 'Render', file: ['render.yaml'].find(has) },
+    ].find((x) => x.file && !this.cfg.deploy.some((d) => d.provider === x.id));
+    return found ? { id: found.id, name: found.name, file: found.file! } : undefined;
+  }
+
   private async refreshDeploys() {
+    this.state.deploySuggest = this.detectDeploy();
     const targets = this.effectiveDeploys();
     this.state.deploys = await Promise.all(
       targets.map(async (d, i): Promise<DeployTarget> => {
@@ -600,6 +613,7 @@ class Controller implements vscode.Disposable {
         return t;
       }),
     );
+    this.state.deploysLoaded = true;
     this.inbox.observeDeploys(this.state.deploys);
   }
 
@@ -635,7 +649,7 @@ class Controller implements vscode.Disposable {
     this.reloadConfig();
   }
 
-  private async connectDeploy() {
+  private async connectDeploy(preset?: string) {
     if (!this.root) {
       vscode.window.showWarningMessage('Open a folder first — deployment targets are saved per workspace in .mission-control.json.');
       return;
@@ -645,7 +659,8 @@ class Controller implements vscode.Disposable {
       { label: 'GitHub Actions', description: 'Uses your VS Code GitHub sign-in', id: 'github-actions' },
       { label: 'GitLab CI', description: 'Uses your GitLab token', id: 'gitlab-ci' },
     ];
-    const pick = await vscode.window.showQuickPick(items, { title: 'Connect a deployment platform' });
+    // a known platform (from the card's "Connect Netlify" button) skips the picker
+    const pick = items.find((x) => x.id === preset) ?? (await vscode.window.showQuickPick(items, { title: 'Connect a deployment platform' }));
     if (!pick) return;
     const entry: DeployConfig = { provider: pick.id as DeployConfig['provider'], label: pick.label };
     const tp = TOKEN_PROVIDERS[pick.id];

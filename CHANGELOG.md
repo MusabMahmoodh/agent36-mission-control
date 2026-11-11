@@ -11,6 +11,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - **Long lists render lazily** (`content-visibility`): the Files tree, notifications, hotspots and session lists only lay out the rows on screen.
 - **New default layout** (fresh installs): left = System, Git, Deployments, Notifications; center = Agents, command bar, the selected agent's work; right = Codebase. Todo and the Sessions list start hidden (Customize layout shows them); sessions live behind the **+** in the agent panel, which opens the picker to continue an existing session or start a new one.
 - **Expand any widget**: every card (and the Agents stage) has an expand button; that widget takes the whole dashboard and Esc or the same button brings everything back. Replaces the Codebase-only focus mode.
+- **Agents card KPIs** (active agents, sessions, MCP servers, Claude usage) are small glass pills at the top right of the card instead of four tall tiles; details are in tooltips and clicking still opens the popovers.
 - **System card** is one compact strip: CPU, memory and disk with the details in tooltips; uptime, extension memory and the agent processes (fold out) underneath.
 - **Resizable widgets**: drag the corner of any card body or the agents stage; heights are remembered. Reset in Customize layout.
 - **Activity bar**: clicking Mission Control opens the dashboard itself; the sidebar has a Mission Control button.

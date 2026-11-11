@@ -160,7 +160,6 @@ body[data-theme='vscode'] .hero { background: var(--panel); border-radius: var(-
 body[data-theme='vscode'] .hero-top { gap: 8px; justify-content: flex-start; padding-bottom: 6px; margin: 0 -10px; padding: 0 10px 7px; border-bottom: 1px solid var(--line); }
 body[data-theme='vscode'] .hero-h .codicon { font-size: 16px; vertical-align: -3px; margin-right: 6px; color: var(--vscode-icon-foreground, var(--vscode-foreground)); }
 body[data-theme='vscode'] .live-chip, body[data-theme='vscode'] .rt-chip { background: transparent; border: none; padding: 0; font-size: 12px; color: var(--dim); }
-body[data-theme='vscode'] .rt-chip { margin-left: auto; }
 body[data-theme='vscode'] .live-chip.on { color: var(--vscode-foreground); }
 body[data-theme='vscode'] .live-chip.on i { animation: none; background: var(--vscode-charts-green); }
 body[data-theme='vscode'] .stage { min-height: 200px; margin-top: 10px; margin-bottom: 12px; }
@@ -179,18 +178,13 @@ body[data-theme='vscode'] .rbt.ghost { opacity: 0.45; filter: grayscale(1); }
 body[data-theme='vscode'] .rbt.working .bot-label span, body[data-theme='vscode'] .rbt.waiting .bot-label span { color: var(--dim); }
 
 /* KPI tiles: left-aligned stats, no emoji */
-body[data-theme='vscode'] .tiles { gap: 8px; }
-body[data-theme='vscode'] .tile { justify-items: start; text-align: left; border-radius: 4px; padding: 8px 10px; background: transparent; grid-template-columns: 1fr; }
-body[data-theme='vscode'] .tile-ic { font-size: 14px; color: var(--vscode-icon-foreground); }
-body[data-theme='vscode'] .tile-v { font: 600 20px var(--sans); color: var(--vscode-foreground); }
-body[data-theme='vscode'] .tile-l { color: var(--dim); font-size: 12px; }
-body[data-theme='vscode'] .tile-f { justify-items: start; place-items: start; }
+body[data-theme='vscode'] .tile { border-radius: 999px; background: var(--vscode-input-background); border-color: var(--vscode-input-border, transparent); color: var(--vscode-foreground); }
+body[data-theme='vscode'] .tile:hover { border-color: var(--vscode-focusBorder); background: var(--vscode-input-background); }
+body[data-theme='vscode'] .tile-ic { color: var(--vscode-icon-foreground); }
+body[data-theme='vscode'] .tile-v { color: var(--vscode-foreground); }
 body[data-theme='vscode'] .tile.warn { border-color: var(--vscode-editorWarning-foreground); }
 body[data-theme='vscode'] .tile.bad { border-color: var(--vscode-errorForeground); }
 body[data-theme='vscode'] .tile.live { border-color: var(--line); }
-body[data-theme='vscode'] .usage-tile { justify-items: center; text-align: center; }
-body[data-theme='vscode'] .usage-tile .tile-f { place-items: center; }
-body[data-theme='vscode'] .ring { width: 48px; height: 48px; }
 
 /* agent detail */
 body[data-theme='vscode'] .ax-tabs { padding: 0; gap: 0; background: var(--vscode-editorGroupHeader-tabsBackground); border-bottom-color: var(--vscode-editorGroupHeader-tabsBorder, var(--line)); }
@@ -240,7 +234,6 @@ body[data-theme='vscode'] ::-webkit-scrollbar-thumb:hover { background: var(--vs
 .hero-h .codicon { font-size: 15px; }
 .live-chip .codicon, .clock .codicon, .lv-tab .codicon { font-size: 13px; }
 .hero-top { justify-content: flex-start; }
-.hero-top .rt-chip { margin-left: auto; }
 body[data-theme='vscode'] .toast,
 body[data-theme='vscode'] .npop { background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background)); border-color: var(--vscode-editorHoverWidget-border, var(--vscode-widget-border)); color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground)); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36)); }
 body[data-theme='vscode'] .npop { border-radius: 4px; }
@@ -251,7 +244,6 @@ body[data-theme='vscode'] .dsel { background: var(--vscode-dropdown-background);
 body[data-theme='vscode'] .dsel:focus { border-color: var(--vscode-focusBorder); }
 body[data-theme='vscode'] .psess:hover { background: var(--vscode-list-hoverBackground); }
 body[data-theme='vscode'] .tile[data-pop]:hover { border-color: var(--vscode-focusBorder); }
-body[data-theme='vscode'] .rot-dots i.on { background: var(--vscode-progressBar-background); }
 body[data-theme='vscode'] .w-full { background: var(--vscode-editor-background); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36)); }
 body[data-theme='vscode'] .w-full .w-expand { color: var(--vscode-focusBorder); }
 body[data-theme='vscode'] .hot-bar i { background: linear-gradient(90deg, color-mix(in srgb, var(--vscode-charts-yellow) 60%, transparent), var(--vscode-charts-red)); }
