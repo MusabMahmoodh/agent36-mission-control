@@ -10,7 +10,8 @@ import { changedFiles, getBranch, getRemote, getTopLevel, isRepo, localInfo, Rem
 import { FileActivityTracker } from './workspace/activity';
 import { ArchGraph, buildArchitecture } from './workspace/architecture';
 import { ClaudeWatcher } from './agents/claude';
-import { UsageScanner } from './agents/usage';
+import { readClaudeJson, UsageScanner } from './agents/usage';
+import { readMcp } from './agents/mcp';
 import { HookFeed, hooksInstalled, installHooks } from './agents/hooks';
 import { AGENT_TERMINAL_RE, agentTools, allowedCommands } from './agents/registry';
 import { githubActions, githubPRs, githubToken } from './providers/github';
@@ -128,7 +129,7 @@ class Controller implements vscode.Disposable {
       this.fire();
     });
 
-    const onMsg = (m: WebviewMessage) => this.onMessage(m);
+    const onMsg = (m: WebviewMessage, reply: (x: unknown) => void) => this.onMessage(m, reply);
     this.notifView = new SideViewProvider(this.ctx.extensionUri, 'notifications', () => this.state, onMsg, this.emitter.event, true);
     const sidebar = new SideViewProvider(this.ctx.extensionUri, 'compact', () => this.state, onMsg, this.emitter.event, false);
     this.disposables.push(
@@ -257,6 +258,11 @@ class Controller implements vscode.Disposable {
 
   private async refreshUsage() {
     const changed = await this.usage.scan();
+    const mcp = readMcp(this.root, readClaudeJson(), this.usage.mcp);
+    if (JSON.stringify(mcp) !== JSON.stringify(this.state.mcp)) {
+      this.state.mcp = mcp;
+      this.fire();
+    }
     const prev = this.state.usage;
     const next = this.usage.snapshot();
     if (changed || !prev || JSON.stringify(prev) !== JSON.stringify(next)) {
@@ -995,6 +1001,31 @@ class Controller implements vscode.Disposable {
     this.fileIndex = idx;
   }
 
+  /** File contents for the dashboard's read-only viewer (workspace files only, capped). */
+  private readFileForView(rel: string) {
+    const out = { type: 'file', path: rel } as { type: 'file'; path: string; text?: string; lines?: number; truncated?: boolean; error?: string };
+    if (!this.root) return { ...out, error: 'No workspace' };
+    const abs = path.resolve(this.root, rel);
+    if (!isInside(this.root, abs)) return { ...out, error: 'Outside the workspace' };
+    try {
+      const st = fs.statSync(abs);
+      if (!st.isFile()) return { ...out, error: 'Not a file' };
+      const MAX = 400_000;
+      const buf = Buffer.alloc(Math.min(st.size, MAX));
+      const fd = fs.openSync(abs, 'r');
+      try {
+        fs.readSync(fd, buf, 0, buf.length, 0);
+      } finally {
+        fs.closeSync(fd);
+      }
+      if (buf.subarray(0, 8000).includes(0)) return { ...out, error: 'Binary file' };
+      const text = buf.toString('utf8');
+      return { ...out, text, lines: text.split('\n').length, truncated: st.size > MAX };
+    } catch (err) {
+      return { ...out, error: errMsg(err) };
+    }
+  }
+
   private listDir(dir: string, q?: string): DirListing {
     const key = this.state.arch.builtAt ?? '';
     if (q !== undefined) {
@@ -1145,7 +1176,7 @@ class Controller implements vscode.Disposable {
 
   // ─────────────────────────────────────────── UI glue
   private openDashboard(preserveFocus = false, column?: vscode.ViewColumn) {
-    DashboardPanel.show(this.ctx.extensionUri, () => this.state, (m) => this.onMessage(m), this.emitter.event, preserveFocus, column);
+    DashboardPanel.show(this.ctx.extensionUri, () => this.state, (m, reply) => this.onMessage(m, reply), this.emitter.event, preserveFocus, column);
   }
 
   private updateStatusBar() {
@@ -1221,6 +1252,9 @@ class Controller implements vscode.Disposable {
         return;
       case 'openDashboard':
         this.openDashboard();
+        return;
+      case 'readFile':
+        reply(this.readFileForView(m.path));
         return;
       case 'listDir':
         reply(this.listDir(m.path ?? '', m.q));

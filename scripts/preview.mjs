@@ -14,6 +14,7 @@ const PAGES = path.join(OUT, 'pages');
 fs.mkdirSync(PAGES, { recursive: true });
 const js = fs.readFileSync(path.join(ROOT, 'dist/webview.js'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'dist/webview.css'), 'utf8');
+const SAMPLE_SRC = fs.readFileSync(path.join(ROOT, 'scripts/preview-sample.ts.txt'), 'utf8');
 const codicons = fs.readFileSync(path.join(ROOT, 'dist/codicon.css'), 'utf8').replace(/url\("\.\/codicon\.ttf[^"]*"\)/, `url("${pathToFileURL(path.join(ROOT, 'dist/codicon.ttf')).href}")`);
 
 const browser = [
@@ -63,6 +64,12 @@ const edges = 'src/api>src/billing src/api>src/auth src/billing>src/shared src/u
 const state = {
   workspace: 'acme-web', hasWorkspace: true, theme: 'vscode', snoozedUntil: 0, updatedAt: iso(0), agentMode: false, triedAgentMode: true, claudeInstalled: true, nextBreakIn: 23,
   todos: [{ id: 't1', text: 'Review PR #142 after CI is green', done: false }, { id: 't2', text: 'Test the agent workflow on staging', done: false }, { id: 't3', text: 'Update Netlify config', done: true }],
+  mcp: { configured: 3, active: 2, servers: [
+    { name: 'github', scope: 'user', transport: 'http', target: 'https://api.githubcopilot.com/mcp/', envKeys: [], headerKeys: ['Authorization'], calls: 48, lastUsed: Date.now() - 2 * 60000, active: true, tools: ['get_pull_request ×18', 'list_workflow_runs ×12', 'create_issue ×4'] },
+    { name: 'plugin_figma_figma', scope: 'plugin', transport: '—', target: '', envKeys: [], headerKeys: [], calls: 9, lastUsed: Date.now() - 5 * 60000, active: true, tools: ['get_design_context ×6', 'get_screenshot ×3'] },
+    { name: 'postgres', scope: 'project', transport: 'stdio', target: 'npx -y @modelcontextprotocol/server-postgres postgresql://localhost/acme', envKeys: ['PGPASSWORD'], headerKeys: [], calls: 3, lastUsed: Date.now() - 26 * 3600000, active: false, tools: ['query ×3'] },
+    { name: 'sentry', scope: 'local', transport: 'sse', target: 'https://mcp.sentry.dev/sse', envKeys: [], headerKeys: [], calls: 0, active: false, tools: [] },
+  ] },
   usage: { plan: { fetchedAt: Date.now() - 4 * 60000, limits: [{ label: 'Session (5hr)', percent: 14, resetsAt: Date.now() + 81 * 60000 }, { label: 'Weekly (7 day)', percent: 4, resetsAt: Date.now() + 6.3 * 86400000 }, { label: 'Weekly Fable', percent: 0, resetsAt: Date.now() + 6.3 * 86400000 }] }, available: true, session: 789_000, week: 23_600_000, daily: [2.1e6, 4.4e6, 1.2e6, 0.3e6, 5.8e6, 6.1e6, 3.7e6], messages: 3407 },
   layout: ['inbox', 'agents', 'prs', 'deploys', 'code'],
   inbox: [
@@ -106,6 +113,7 @@ const state = {
 
 // ───────────────────────────────────────────── pages
 const stub = (ui) => `
+window.__SRC=${JSON.stringify(SAMPLE_SRC)};
 window.__FILES=${JSON.stringify(FILES)};
 window.__KEY=${JSON.stringify(state.arch.builtAt)};
 function __list(m){
@@ -114,7 +122,7 @@ function __list(m){
   for(const f of __FILES){if(d&&!f.startsWith(d+'/'))continue;const rest=d?f.slice(d.length+1):f;const i=rest.indexOf('/');if(i<0)files.push(rest);else{const n=rest.slice(0,i);dirs.set(n,(dirs.get(n)||0)+1);}}
   return {type:'dir',key:__KEY,path:d,dirs:[...dirs].sort((a,b)=>a[0].localeCompare(b[0])),files:files.sort(),more:0};
 }
-window.acquireVsCodeApi=()=>({postMessage(m){if(m&&m.type==='listDir')setTimeout(()=>window.postMessage(__list(m),'*'),0);},getState(){return ${JSON.stringify(ui)}},setState(){}});`;
+window.acquireVsCodeApi=()=>({postMessage(m){if(m&&m.type==='listDir')setTimeout(()=>window.postMessage(__list(m),'*'),0);if(m&&m.type==='readFile')setTimeout(()=>window.postMessage({type:'file',path:m.path,text:__SRC},'*'),60);},getState(){return ${JSON.stringify(ui)}},setState(){}});`;
 
 function page(name, { mode = 'full', s = state, ui = { v4: true, view: 'files' }, after = '', width, look = 'dark' } = {}) {
   const html = `<!doctype html><html><head><meta charset=utf-8><style>${vscodeVars(look)}${codicons}${css}${width ? `html,body{width:${width}px;overflow:hidden}` : ''}</style></head>
@@ -195,6 +203,11 @@ await capture('02-agent-mode-width', 'Narrow / Agent Mode width', 'Below 1320px 
 await capture('02b-agent-run', 'Agent detail · running a command', 'Select another agent: its terminal animates the command it is running.', 1680, 1100, { ui: { v4: true, view: 'files', sel: 's3' } }, 2600);
 await capture('02c-agent-waiting', 'Agent detail · needs you', 'An agent waiting for permission.', 1680, 1100, { ui: { v4: true, view: 'files', sel: 's2' } }, 1200);
 await capture('02e-notifications', 'Notifications dropdown', 'The bell opens a dropdown with every notification, filters and one-click actions.', 1680, 900, { after: "setTimeout(()=>document.querySelector('[data-notif-pop]').click(),400);" }, 1200);
+for (const [k, label] of [['usage', 'Claude usage'], ['sessions', 'Running sessions'], ['mcp', 'MCP servers']])
+  await capture(`02f-pop-${k}`, `Popover · ${label}`, 'Click a tile in the Agents card for details.', 1680, 1000, { after: `setTimeout(()=>document.getElementById('t-${k}').click(),500);` }, 1200);
+await capture('02g-git-prs', 'Git · pull requests view', 'The Git card switches between changes, commits and pull requests every 30 s, or pick one from the dropdown.', 1680, 900, { after: "setTimeout(()=>{const s=document.getElementById('git-view');s.value='prs';s.dispatchEvent(new Event('change',{bubbles:true}));},500);" }, 1200);
+await capture('03b-code-file', 'Codebase · file viewer', 'Click a file: the Codebase card takes over the dashboard with the file next to the tree. The blinking icon (or Esc) shrinks it back.', 1680, 1000, { after: "setTimeout(()=>document.querySelector('#b-code [data-file=\"src/billing/meter.ts\"]')?.click(),700);" }, 1500);
+await capture('03c-code-map-full', 'Codebase · Map in focus mode', 'Map, List and Deps open full screen.', 1680, 1000, { after: "setTimeout(()=>document.querySelector('[data-view=\"map\"]')?.click(),700);" }, 1500);
 await capture('02d-empty', 'No agents yet', 'First run: free slots on the stage and a launch button.', 1680, 1100, { s: { ...state, agents: { ...state.agents, sessions: [] }, usage: undefined } }, 1200);
 await capture('03-files-search', 'Files · search', 'The filter searches every tracked file path (extension side, so it scales to huge repos).', 1680, 1000, { ui: { v4: true, view: 'files', q: 'stripe' } });
 await capture('04-map', 'Codebase Map', 'The visual tree is still one click away (⌘ Map).', 1680, 1100, { ui: { v4: true, view: 'map' } });

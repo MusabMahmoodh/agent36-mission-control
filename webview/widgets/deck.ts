@@ -4,8 +4,8 @@ import { renderSetup } from './inbox';
 
 /**
  * The full dashboard ("deck"): three columns.
- *   left   — workflow: git, pull requests, deployments, notifications, todo
- *   center — the agents: robots (each with toasts of what it is doing), KPIs, command bar, Claude usage
+ *   left   — workflow: git (changes / commits / pull requests), deployments, notifications, todo
+ *   center — the agents: robots (each with toasts of what it is doing), KPI tiles (usage, sessions, MCP), command bar
  *   right  — agentic work and files: the selected agent in detail, the codebase
  */
 
@@ -20,7 +20,6 @@ export function deckShell(codeCard: string) {
   return `<div class="deck3">
     <aside class="colL">
       ${card('d-git', '<i class="codicon codicon-source-control"></i>', 'Git')}
-      ${card('d-prs', '<i class="codicon codicon-git-pull-request"></i>', 'Pull requests')}
       ${card('d-deploys', '<i class="codicon codicon-rocket"></i>', 'Deployments')}
       ${card('rail', '<i class="codicon codicon-bell"></i>', 'Notifications', '', 'bell-card')}
       ${card('d-todo', '<i class="codicon codicon-checklist"></i>', 'Todo')}
@@ -32,7 +31,6 @@ export function deckShell(codeCard: string) {
         <div class="tiles" id="kpis"></div>
       </section>
       <div id="cmdslot"></div>
-      ${card('d-usage', '<i class="codicon codicon-dashboard"></i>', 'Claude usage')}
     </main>
     <aside class="colR">
       <section class="card dk agentx" id="d-agent">
@@ -41,7 +39,33 @@ export function deckShell(codeCard: string) {
       </section>
       ${codeCard}
     </aside>
-  </div>`;
+  </div>
+  <div class="dpop hidden" id="dpop"><div class="dpop-head" id="dpop-head"></div><div class="dpop-body" id="dpop-body"></div></div>`;
+}
+
+// ─────────────────────────────────────────── rotation
+const GIT_VIEWS = ['changes', 'commits', 'prs'] as const;
+type GitView = (typeof GIT_VIEWS)[number];
+let gitView: GitView = 'changes';
+let gitPinnedUntil = 0;
+let usageIdx = 0;
+
+/** Called every 30 s: cycle the Git card view and the usage tile (paused while the user is looking at them). */
+export function rotateDeck(s: MissionState | undefined) {
+  if (!s) return;
+  const hovering = (id: string) => !!document.getElementById(id)?.matches(':hover');
+  if (Date.now() > gitPinnedUntil && !hovering('d-git')) {
+    const views = GIT_VIEWS.filter((v) => v !== 'prs' || s.git.prs.length);
+    gitView = views[(views.indexOf(gitView) + 1) % views.length] ?? 'changes';
+  }
+  const n = s.usage?.plan?.limits.length ?? 0;
+  if (n && !hovering('t-usage')) usageIdx = (usageIdx + 1) % n;
+}
+
+/** The user picked a Git view: keep it for two minutes before rotating again. */
+export function setGitView(v: string) {
+  if ((GIT_VIEWS as readonly string[]).includes(v)) gitView = v as GitView;
+  gitPinnedUntil = Date.now() + 120_000;
 }
 
 // ─────────────────────────────────────────── helpers
@@ -119,13 +143,40 @@ export function tickClocks() {
 }
 
 // ─────────────────────────────────────────── left column
+function changesHtml(s: MissionState) {
+  if (!s.files.length) return '<div class="empty sm">Working tree clean ✓</div>';
+  return [...s.files]
+    .sort((a, b) => (b.lastTouched ?? '').localeCompare(a.lastTouched ?? '') || b.added + b.removed - (a.added + a.removed))
+    .slice(0, 6)
+    .map((f) => {
+      const st = f.status === '?' ? 'U' : f.status;
+      const name = f.path.split('/').pop() || f.path;
+      return `<div class="mrow" data-file="${esc(f.path)}" title="${esc(f.path)}${f.byAgent ? `\nedited by ${esc(f.byAgent)}` : ''}"><span class="st st-${st === 'U' ? 'u' : st}">${st}</span><span class="mtxt">${esc(name)} <small class="inl">${esc(f.path.slice(0, -name.length - 1))}</small></span>${f.byAgent ? '<i class="codicon codicon-sparkle ag-ic" title="edited by an agent"></i>' : ''}<span class="tdelta"><span class="add">+${f.added}</span> <span class="del">−${f.removed}</span></span></div>`;
+    })
+    .join('') + (s.files.length > 6 ? `<a class="viewall more-l" data-cmd="workbench.view.scm" data-args="[]">${s.files.length - 6} more in Source Control →</a>` : '');
+}
+
+function commitsHtml(s: MissionState) {
+  const c = s.git.commits ?? [];
+  if (!c.length) return '<div class="empty sm">No commits yet.</div>';
+  return c
+    .slice(0, 6)
+    .map((x) => `<div class="mrow gcommit" title="${esc(`${x.hash} · ${x.author}\n${x.subject}`)}"><i class="codicon codicon-git-commit"></i><span class="mtxt">${esc(x.subject)}</span><span class="mnum">${esc(x.hash)}</span><span class="time">${ago(x.ts)}</span></div>`)
+    .join('');
+}
+
 function renderGit(s: MissionState) {
   const g = s.git;
   const changes = s.files.length;
   const add = s.files.reduce((a, f) => a + f.added, 0);
   const del = s.files.reduce((a, f) => a + f.removed, 0);
   const byAgents = s.files.filter((f) => f.byAgent).length;
-  setHtml('h-d-git', `${cmd('<i class="codicon codicon-refresh"></i>', 'git.fetch', [], 'xs icon', 'Fetch')}${cmd('<i class="codicon codicon-source-control"></i>', 'workbench.view.scm', [], 'xs icon', 'Open Source Control')}`);
+  if (gitView === 'prs' && !g.prs.length && !g.needsAuth && g.provider !== 'none') gitView = 'changes';
+  const opt = (v: GitView, label: string) => `<option value="${v}" ${gitView === v ? 'selected' : ''}>${label}</option>`;
+  setHtml(
+    'h-d-git',
+    `<select class="dsel" id="git-view" title="Show (switches every 30 s)">${opt('changes', `Changes${changes ? ` · ${changes}` : ''}`)}${opt('commits', 'Commits')}${opt('prs', `Pull requests${g.prs.length ? ` · ${g.prs.length}` : ''}`)}</select>${cmd('<i class="codicon codicon-refresh"></i>', 'git.fetch', [], 'xs icon', 'Fetch')}${cmd('<i class="codicon codicon-source-control"></i>', 'workbench.view.scm', [], 'xs icon', 'Open Source Control')}`,
+  );
   if (!g.branch) {
     setHtml('b-d-git', `<div class="empty sm">Not a git repository.</div>`);
     return;
@@ -136,6 +187,7 @@ function renderGit(s: MissionState) {
       : `<span class="gsync" title="${esc(g.upstream)}"><span title="behind">${g.behind ?? 0}<i class="codicon codicon-arrow-down"></i></span><span title="ahead">${g.ahead ?? 0}<i class="codicon codicon-arrow-up"></i></span></span>${
           g.behind ? cmd('Pull', 'git.pull', [], 'xs') : ''
         }${g.ahead ? cmd('Push', 'git.push', [], 'xs primary') : ''}${!g.ahead && !g.behind ? cmd('<i class="codicon codicon-sync"></i>', 'git.sync', [], 'xs icon', 'Sync') : ''}`;
+  const view = gitView === 'commits' ? commitsHtml(s) : gitView === 'prs' ? prListHtml(s) : changesHtml(s);
   setHtml(
     'b-d-git',
     `<div class="gbranch"><a class="gname" data-cmd="git.checkout" data-args="[]" title="Switch branch"><i class="codicon codicon-git-branch"></i>${esc(g.branch)}</a><span class="gright">${sync}</span></div>
@@ -144,10 +196,7 @@ function renderGit(s: MissionState) {
         ? `<span><b>${changes}</b> change${changes === 1 ? '' : 's'}</span><span class="add">+${add}</span><span class="del">−${del}</span>${byAgents ? `<span class="dim">${byAgents} by agents</span>` : ''}${g.stashes ? `<span class="dim">${g.stashes} stash${g.stashes === 1 ? '' : 'es'}</span>` : ''}<span class="gright">${cmd('Commit', 'git.commit', [], 'xs')}</span>`
         : `<span class="dim">Working tree clean</span>${g.stashes ? `<span class="dim">${g.stashes} stash${g.stashes === 1 ? '' : 'es'}</span>` : ''}`
     }</div>
-    ${(g.commits ?? [])
-      .slice(0, 5)
-      .map((c) => `<div class="mrow gcommit" title="${esc(`${c.hash} · ${c.author}\n${c.subject}`)}"><i class="codicon codicon-git-commit"></i><span class="mtxt">${esc(c.subject)}</span><span class="mnum">${esc(c.hash)}</span><span class="time">${ago(c.ts)}</span></div>`)
-      .join('')}`,
+    <div class="gview" data-view-name="${gitView}">${view}</div>`,
   );
 }
 
@@ -160,18 +209,16 @@ function prState(p: PullRequest): [string, string] {
   return ['Open', 'ok'];
 }
 
-function renderPRsMini(s: MissionState) {
+function prListHtml(s: MissionState) {
   const g = s.git;
-  setHtml('h-d-prs', g.repoUrl ? viewAll(`data-url="${esc(g.repoUrl + (g.provider === 'gitlab' ? '/-/merge_requests' : '/pulls'))}"`) : '');
-  let body: string;
-  if (g.loading) body = `<div class="empty sm"><div class="scan"></div></div>`;
-  else if (g.provider === 'none') body = `<div class="empty sm">No GitHub/GitLab remote.${cmd('Choose provider', 'agent36.connectGit', [], 'xs')}</div>`;
-  else if (g.needsAuth) body = `<div class="empty sm">${cmd(`Connect ${g.provider === 'gitlab' ? 'GitLab' : 'GitHub'}`, 'agent36.connectGit', [], 'primary')}</div>`;
-  else if (g.error) body = `<div class="err">⚠ ${esc(g.error)}</div>`;
-  else if (!g.prs.length) body = `<div class="empty sm">No open pull requests ✦</div>`;
-  else
-    body = g.prs
-      .slice(0, 5)
+  if (g.loading) return `<div class="empty sm"><div class="scan"></div></div>`;
+  if (g.provider === 'none') return `<div class="empty sm">No GitHub/GitLab remote.${cmd('Choose provider', 'agent36.connectGit', [], 'xs')}</div>`;
+  if (g.needsAuth) return `<div class="empty sm">${cmd(`Connect ${g.provider === 'gitlab' ? 'GitLab' : 'GitHub'}`, 'agent36.connectGit', [], 'primary')}</div>`;
+  if (g.error) return `<div class="err">⚠ ${esc(g.error)}</div>`;
+  if (!g.prs.length) return `<div class="empty sm">No open pull requests ✦</div>`;
+  return (
+    g.prs
+      .slice(0, 6)
       .map((p) => {
         const [label, tone] = prState(p);
         return `<div class="mrow pr-mini" data-url="${esc(p.url)}" title="${esc(`${p.title} — ${p.ciSummary} · ${p.reviews}`)}">
@@ -180,8 +227,8 @@ function renderPRsMini(s: MissionState) {
           <span class="spill ${tone}">${label}</span><span class="time">${ago(p.updatedAt)}</span>
         </div>`;
       })
-      .join('');
-  setHtml('b-d-prs', body);
+      .join('') + (g.repoUrl ? `<a class="viewall more-l" data-url="${esc(g.repoUrl + (g.provider === 'gitlab' ? '/-/merge_requests' : '/pulls'))}">All pull requests →</a>` : '')
+  );
 }
 
 function renderDeploysMini(s: MissionState) {
@@ -358,29 +405,41 @@ function renderTiles(s: MissionState) {
   const ss = s.agents.sessions;
   const working = ss.filter((x) => x.status === 'working').length;
   const waiting = ss.filter((x) => x.status === 'waiting').length;
+  const running = ss.filter((x) => x.status === 'working' || x.status === 'waiting');
   const total = new Array(20).fill(0);
   for (const a of ss) (a.spark ?? []).forEach((v, i) => (total[i] += v));
-  const prs = s.git.prs;
-  const failing = prs.filter((p) => p.ci === 'fail').length;
-  const all = s.deploys.flatMap((d) => d.deployments).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const dep = all.find((d) => d.isProduction) ?? all[0];
-  const u = s.usage;
-  const weekly = u?.plan?.limits.find((l) => l.label === 'Weekly (7 day)');
-  const wk = weekly?.percent ?? 0;
   const tile = (ico: string, value: string, label: string, foot: string, tone = '', attrs = '') =>
     `<div class="tile ${tone}" ${attrs}><span class="tile-ic">${ico}</span><div class="tile-v">${value}</div><div class="tile-l">${label}</div><div class="tile-f">${foot}</div></div>`;
+
+  const m = s.mcp;
+  const inUse = m?.servers.filter((x) => x.active) ?? [];
+  const limits = s.usage?.plan?.limits ?? [];
+  const lim = limits[usageIdx % Math.max(1, limits.length)];
   setHtml(
     'kpis',
     [
       tile('<i class="codicon codicon-zap"></i>', `${working}`, 'Agents active', waiting ? `<b class="warn">${waiting} need you</b>` : sparkSvg('total', total, 120, 20, 'var(--green)'), waiting ? 'warn' : working ? 'live' : ''),
-      tile('<i class="codicon codicon-git-pull-request"></i>', `${prs.length}`, `Open PR${prs.length === 1 ? '' : 's'}`, failing ? `<b class="bad">${failing} failing CI</b>` : s.git.connected ? '<span class="ok">checks clear</span>' : '<span class="dim">not connected</span>', failing ? 'bad' : '', s.git.repoUrl ? `data-url="${esc(s.git.repoUrl)}/pulls"` : ''),
-      tile('<i class="codicon codicon-rocket"></i>', dep ? (dep.status === 'ok' ? 'Live' : esc(dep.statusText || dep.status)) : '—', 'Deployment', dep ? `${esc(dep.env)} · ${ago(dep.createdAt)} ago` : '<span class="dim">not configured</span>', dep?.status === 'fail' ? 'bad' : dep?.status === 'running' ? 'live' : ''),
-      `<div class="tile usage-tile" data-scroll="d-usage">${ring(wk, weekly ? `${wk}%` : '—')}<div class="tile-l">Weekly usage</div><div class="tile-f">${u?.available ? `${fmtTok(u.week)} tokens` : '<span class="dim">no data yet</span>'}</div></div>`,
+      tile(
+        '<i class="codicon codicon-robot"></i>',
+        `${running.length}`,
+        `Running session${running.length === 1 ? '' : 's'}`,
+        running.length ? esc(running.map((a) => a.title).join(' · ').slice(0, 60)) : '<span class="dim">none right now</span>',
+        waiting ? 'warn' : '',
+        'data-pop="sessions" id="t-sessions" title="Show running sessions"',
+      ),
+      tile(
+        '<i class="codicon codicon-plug"></i>',
+        m ? `${m.configured}` : '—',
+        'MCP servers',
+        inUse.length ? `<span class="ok">● ${esc(inUse.map((x) => x.name).join(', ').slice(0, 40))}</span>` : m?.servers.length ? '<span class="dim">none in use</span>' : '<span class="dim">none configured</span>',
+        inUse.length ? 'live' : '',
+        'data-pop="mcp" id="t-mcp" title="MCP servers"',
+      ),
+      `<div class="tile usage-tile" data-pop="usage" id="t-usage" title="Claude usage">${ring(lim?.percent ?? 0, lim ? `${Math.round(lim.percent)}%` : '—')}<div class="tile-l">${lim ? esc(lim.label) : 'Claude usage'}</div><div class="tile-f">${lim ? esc(resetText(lim.resetsAt)) || '&nbsp;' : s.usage?.available ? `${fmtTok(s.usage.week)} tokens / 7 days` : '<span class="dim">run /usage once</span>'}</div>${limits.length > 1 ? `<span class="rot-dots">${limits.map((_, i) => `<i class="${i === usageIdx % limits.length ? 'on' : ''}"></i>`).join('')}</span>` : ''}</div>`,
     ].join(''),
   );
 }
 
-// ─────────────────────────────────────────── right: the selected agent
 function hashN(str: string, n: number) {
   let h = 7;
   for (let i = 0; i < str.length; i++) h = (h * 33 + str.charCodeAt(i)) | 0;
@@ -505,41 +564,113 @@ function planRow(l: { label: string; percent: number; resetsAt?: number }) {
   return `<div class="prow ${tone}"><div class="prow-h"><span>${esc(l.label)}</span><b>${Math.round(l.percent)}%</b></div><span class="ubar"><i style="width:${pct ? Math.max(pct, 1.5) : 0}%"></i></span><small>${expired ? 'Window reset' : esc(resetText(l.resetsAt))}</small></div>`;
 }
 
-function renderUsage(u: UsageState | undefined) {
-  setHtml('h-d-usage', u?.plan ? `<span class="count" title="When Claude Code last fetched your plan usage">updated ${ago(new Date(u.plan.fetchedAt).toISOString())}${ago(new Date(u.plan.fetchedAt).toISOString()) === 'now' ? '' : ' ago'}</span>` : '');
-  if (!u) {
-    setHtml('b-d-usage', `<div class="empty sm"><div class="scan"></div>Reading Claude Code usage…</div>`);
-    return;
-  }
+function usageHtml(u: UsageState | undefined) {
+  if (!u) return `<div class="empty sm"><div class="scan"></div>Reading Claude Code usage…</div>`;
   const max = Math.max(1, ...u.daily);
   const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const today = new Date().getDay();
   const plan = u.plan
-    ? u.plan.limits.map(planRow).join('')
+    ? u.plan.limits.map(planRow).join('') + `<div class="dim tiny-r">updated ${ago(new Date(u.plan.fetchedAt).toISOString())}${ago(new Date(u.plan.fetchedAt).toISOString()) === 'now' ? '' : ' ago'} by Claude Code</div>`
     : `<div class="hint">Plan limits appear after Claude Code fetches them: run <code>/usage</code> in Claude Code once.</div>`;
   const tokens = u.available
-    ? `<div class="utok"><span>Tokens <small>input + output + cache writes</small></span><span><b>${fmtTok(u.session)}</b> this session</span><span><b>${fmtTok(u.week)}</b> in 7 days</span></div>
+    ? `<div class="utok"><span>Tokens <small>input + output + cache writes</small></span><span><b>${fmtTok(u.session)}</b> this session</span><span><b>${fmtTok(u.week)}</b> in 7 days</span><span><b>${u.messages.toLocaleString()}</b> requests</span></div>
        <div class="udays">${u.daily
          .map((v, i) => `<div class="ud ${i === 6 ? 'today' : ''}" title="${fmtTok(v)} tokens"><i style="height:${Math.max(3, (v / max) * 100)}%"></i><span>${days[(today - 6 + i + 7) % 7]}</span></div>`)
          .join('')}</div>`
     : '';
-  setHtml(
-    'b-d-usage',
-    `${plan}${tokens}<div class="unote">Plan limits from Claude Code (same as <code>/usage</code>); tokens from local transcripts across all projects. Nothing leaves your machine.</div>`,
-  );
+  return `${plan}${tokens}<div class="unote">Plan limits from Claude Code (same as <code>/usage</code>); tokens from local transcripts across all projects. Nothing leaves your machine.</div>`;
+}
+
+// ─────────────────────────────────────────── popovers (usage · sessions · MCP)
+let popKind = '';
+
+export function openPop(kind: string, anchor: HTMLElement, s: MissionState) {
+  const pop = document.getElementById('dpop');
+  if (!pop) return;
+  if (popKind === kind && !pop.classList.contains('hidden')) return closePop();
+  popKind = kind;
+  pop.dataset.kind = kind;
+  pop.classList.remove('hidden');
+  invalidatePop();
+  renderPop(s);
+  const r = anchor.getBoundingClientRect();
+  const w = Math.min(kind === 'mcp' ? 520 : 420, window.innerWidth - 24);
+  pop.style.width = `${w}px`;
+  pop.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2))}px`;
+  pop.style.top = `${r.bottom + 8}px`;
+}
+
+export function closePop() {
+  popKind = '';
+  document.getElementById('dpop')?.classList.add('hidden');
+}
+
+let lastPop = '';
+function invalidatePop() {
+  lastPop = '';
+}
+
+function sessionsHtml(s: MissionState) {
+  const list = activeSessions(s);
+  if (!list.length) return `<div class="empty sm">No agent sessions right now.<br>${cmd('<i class="codicon codicon-add"></i> Launch an agent', 'agent36.newAgent', [], 'primary')}</div>`;
+  return list
+    .map((a) => {
+      const ev = currentEvent(a);
+      const what = a.status === 'waiting' ? `<b class="warn">${esc(a.statusNote || 'Needs you')}</b>` : a.status === 'working' && ev ? `${VERB[ev.kind][0]} <span class="mono">${esc(toastText(ev))}</span>` : a.status === 'idle' ? 'waiting for your next prompt' : `finished ${ago(a.lastActivity)} ago`;
+      return `<div class="psess ${a.status}" style="--bot:${hue(a.id)}" data-pick-session="${esc(a.id)}" title="Show in the agent panel and open in Claude Code">
+        <span class="av sm">${glyph(a.id)}</span>
+        <span class="psess-m"><b>${esc(a.title)}</b><small>${what}</small></span>
+        <span class="spill ${a.status === 'working' ? 'live' : a.status === 'waiting' ? 'warn' : 'mute'}">${a.status === 'working' ? 'Working' : a.status === 'waiting' ? 'Needs you' : a.status === 'idle' ? 'Idle' : 'Done'}</span>
+      </div>`;
+    })
+    .join('');
+}
+
+function mcpHtml(s: MissionState) {
+  const m = s.mcp;
+  if (!m || !m.servers.length)
+    return `<div class="empty sm">No MCP servers configured for Claude Code.<br><span class="dim">Add one with <code>claude mcp add</code> or a <code>.mcp.json</code> in the project.</span></div>`;
+  const SCOPE: Record<string, string> = { user: 'User', project: 'Project', local: 'Local', plugin: 'Plugin', 'claude.ai': 'claude.ai', detected: 'Detected' };
+  return `<div class="mcp-sum"><span><b>${m.configured}</b> configured</span><span><b class="ok">${m.active}</b> in use now</span><span><b>${m.servers.filter((x) => x.calls).length}</b> used this week</span></div>${m.servers
+    .map(
+      (x) => `<div class="mcp ${x.active ? 'on' : x.calls ? 'used' : ''} ${x.disabled ? 'off' : ''}">
+        <div class="mcp-h"><span class="mdot"></span><b>${esc(x.name)}</b><span class="spill mute">${SCOPE[x.scope] ?? x.scope}</span>${x.transport !== '—' ? `<span class="spill mute">${esc(x.transport)}</span>` : ''}${x.disabled ? '<span class="spill bad">disabled</span>' : ''}<span class="mcp-u">${x.active ? '<b class="ok">in use</b>' : x.lastUsed ? `${ago(new Date(x.lastUsed).toISOString())} ago` : 'not used this week'}${x.calls ? ` · ${x.calls} call${x.calls === 1 ? '' : 's'}` : ''}</span></div>
+        ${x.target ? `<div class="mcp-t mono" title="${esc(x.target)}">${esc(x.target)}</div>` : ''}
+        ${x.envKeys.length || x.headerKeys.length ? `<div class="mcp-k">${x.envKeys.map((k) => `<code title="environment variable (value hidden)">${esc(k)}</code>`).join('')}${x.headerKeys.map((k) => `<code title="header (value hidden)">${esc(k)}:</code>`).join('')}</div>` : ''}
+        ${x.tools.length ? `<div class="mcp-tools">${x.tools.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+      </div>`,
+    )
+    .join('')}<div class="unote">From <code>~/.claude.json</code> and <code>.mcp.json</code>; usage from Claude Code transcripts (7 days). Secret values are never shown.</div>`;
+}
+
+export function renderPop(s: MissionState) {
+  if (!popKind) return;
+  const head =
+    popKind === 'usage'
+      ? '<i class="codicon codicon-dashboard"></i><b>Claude usage</b>'
+      : popKind === 'sessions'
+        ? `<i class="codicon codicon-robot"></i><b>Running sessions</b>${cmd('<i class="codicon codicon-add"></i>', 'agent36.newAgent', [], 'xs icon', 'Launch an agent')}`
+        : '<i class="codicon codicon-plug"></i><b>MCP servers</b>';
+  const body = popKind === 'usage' ? usageHtml(s.usage) : popKind === 'sessions' ? sessionsHtml(s) : mcpHtml(s);
+  const html = head + '\u0000' + body;
+  if (html === lastPop) return;
+  lastPop = html;
+  const h = document.getElementById('dpop-head');
+  const b = document.getElementById('dpop-body');
+  if (h) h.innerHTML = head + '<a class="lnk dpop-x" data-pop-close="1" title="Close"><i class="codicon codicon-close"></i></a>';
+  if (b) b.innerHTML = body;
 }
 
 // ─────────────────────────────────────────── entry
 export function renderDeck(s: MissionState) {
   renderGit(s);
-  renderPRsMini(s);
   renderDeploysMini(s);
   renderNotifsMini(s);
   renderTodo(s);
   renderStage(s);
   renderTiles(s);
   renderAgent(s);
-  renderUsage(s.usage);
+  renderPop(s);
   tickClocks();
 }
 

@@ -11,10 +11,15 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - **Match VS Code** look, now the default: the dashboard uses your color theme, fonts and codicons, and follows theme switches live. The Agent36 looks are still one click away.
 - **Agents**: each active agent is an animated robot with toasts showing what it is doing (current and previous action); it waves when it needs you.
 - **Agent detail**: a live view of the current action (editor, terminal, search), the agent's own plan from TodoWrite / TaskCreate with progress and current step, elapsed time for the current prompt, last edited file with `+/−`, and tool calls per minute.
-- **Git card**: branch switcher, ahead/behind with Pull / Push / Sync, changes (and how many came from agents), stashes, Commit, recent commits.
+- **Git card**: branch switcher, ahead/behind with Pull / Push / Sync, changes (and how many came from agents), stashes, Commit, and a dropdown that switches between **changes, commits and pull requests** (rotating every 30 s).
+- **Agents card tiles**: running sessions (click to pick one: it opens in the agent panel and in Claude Code), **MCP servers** (configured, in use now; click for each server's scope, transport, target, env/header names and most used tools), and **Claude usage** rotating between session, weekly and per-model limits (click for the full breakdown).
+- **Codebase focus mode**: Map / List / Deps and clicking a file expand the Codebase card to the whole dashboard, with a read-only file viewer next to the tree (Open in editor, Diff). The blinking icon or Esc shrinks it back.
 - **Notifications dropdown** under the 🔔.
 - **Claude usage**: the same session / weekly / per-model limits as `/usage`, read from Claude Code's cache, plus token counts and a 7-day chart from local transcripts.
 - **Todo** list per workspace; ✦ hands a todo to an agent.
+
+### Fixed
+- The Files tree could stay on "loading…": folder listings were never sent back to the dashboard.
 
 ### Changed
 - Agent Mode no longer switches the VS Code color theme unless `agent36.agentMode.applyTheme` is on.

@@ -51,13 +51,14 @@ The full dashboard has three columns (two below 1320px, such as in Agent Mode, a
 
 - **Left, workflow**:
   - **Git**: branch (click to switch), ahead/behind its upstream with **Pull / Push / Sync**, uncommitted changes with `+/−` and how many came from agents, stashes, **Commit**, and the latest commits.
-  - **Pull requests**, **Deployments** with a health pill, **Notifications**, and a **Todo** list (stored per workspace; ✦ hands a todo to an agent as its prompt).
-- **Center, agents**: each active agent is a robot. Working robots type, with **toasts** above them showing the current action and the one before (`editing meter.ts`, `running npm test`); a robot that needs you turns amber and waves, with the reason in its toast; idle ones doze. Empty slots offer **＋ Launch**. Below: KPI tiles, the command bar and **Claude usage**.
+  - The Git card's dropdown switches between **Changes**, **Commits** and **Pull requests**; it rotates every 30 seconds (paused while you hover it, or for two minutes after you pick one).
+  - **Deployments** with a health pill, **Notifications**, and a **Todo** list (stored per workspace; ✦ hands a todo to an agent as its prompt).
+- **Center, agents**: each active agent is a robot. Working robots type, with **toasts** above them showing the current action and the one before (`editing meter.ts`, `running npm test`); a robot that needs you turns amber and waves, with the reason in its toast; idle ones doze. Empty slots offer **＋ Launch**. Below, four tiles: **Agents active**; **Running sessions** (click to pick one: it is shown in the agent panel and opened in Claude Code); **MCP servers** (how many are configured and which are in use; click for scope, transport, target, env/header names (values are never shown) and the most used tools, from `~/.claude.json`, `.mcp.json` and transcripts); and **Claude usage**, rotating between your limits every 30 seconds (click for the full breakdown). Then the command bar.
 - **Right, agent work and files**: the selected agent (click a robot or a tab):
   - status and a live **elapsed timer** for the current prompt, plus **Open** to jump into the session
   - a **live view** of what it is doing right now: an editor with lines being typed for edits, a scanning highlight for reads, a terminal typing the command for runs, a radar for searches
   - its **plan**: the steps from TodoWrite / TaskCreate with a progress bar, `Step 3 / 5`, the last edited file with `+/−`, and a tool-calls-per-minute chart
-  - then the **Codebase** card (file tree, map, list, deps).
+  - then the **Codebase** card. The Files tree fits the column; **Map / List / Deps** or clicking a file expands it to the whole dashboard with a read-only **file viewer** next to the tree (**Open in editor**, **Diff**). The blinking icon at the top right, or Esc, shrinks it back.
 - **Notifications dropdown**: the 🔔 in the header opens every notification with filters and one-click actions.
 - **Claude usage**: the same limits Claude Code's `/usage` shows (session, weekly, weekly per model) with reset times, read from Claude Code's cache in `~/.claude.json` and labeled with when Claude Code last fetched them. Below, token counts (input + output + cache writes) for the current window and the last 7 days, with a daily chart, from local transcripts across all projects.
 

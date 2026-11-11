@@ -41,6 +41,10 @@ function request(path: string) {
   if (cache.has(path) || pending.has(path)) return;
   pending.add(path);
   post({ type: 'listDir', path });
+  // if no reply arrives (extension busy, view reloaded), ask again instead of showing 'loading…' forever
+  setTimeout(() => {
+    if (pending.delete(path) && !cache.has(path)) rerender();
+  }, 4000);
 }
 
 const EXT_COLOR: Record<string, string> = {

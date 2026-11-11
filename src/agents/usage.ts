@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as readline from 'readline';
 import type { PlanLimit, UsageState } from '../shared/types';
+import type { McpCall } from './mcp';
 
 /**
  * Claude usage.
@@ -36,12 +37,24 @@ function limitLabel(l: any): string {
   return String(l.kind ?? 'Limit').replace(/_/g, ' ');
 }
 
-/** The plan limits Claude Code last fetched for /usage, or undefined. */
-export function readPlan(): UsageState['plan'] {
+let cfgCache: { file: string; mtime: number; json: any } | undefined;
+/** ~/.claude.json, parsed (re-read only when it changes). */
+export function readClaudeJson(): any {
   const f = configFile();
   if (!f) return undefined;
   try {
-    const c = JSON.parse(fs.readFileSync(f, 'utf8'))?.cachedUsageUtilization;
+    const mtime = fs.statSync(f).mtimeMs;
+    if (cfgCache?.file !== f || cfgCache.mtime !== mtime) cfgCache = { file: f, mtime, json: JSON.parse(fs.readFileSync(f, 'utf8')) };
+    return cfgCache.json;
+  } catch {
+    return cfgCache?.json;
+  }
+}
+
+/** The plan limits Claude Code last fetched for /usage, or undefined. */
+export function readPlan(): UsageState['plan'] {
+  try {
+    const c = readClaudeJson()?.cachedUsageUtilization;
     const u = c?.utilization;
     if (!u) return undefined;
     let limits: PlanLimit[] = [];
@@ -69,6 +82,9 @@ export class UsageScanner {
   private seen = new Set<string>();
   private entries: Entry[] = [];
   private busy = false;
+  private toolSeen = new Set<string>();
+  /** MCP tool calls per server (last 7 days of transcripts). */
+  readonly mcp = new Map<string, McpCall>();
 
   async scan(): Promise<boolean> {
     if (this.busy) return false;
@@ -124,7 +140,7 @@ export class UsageScanner {
       rl.on('line', (line) => {
         pos += Buffer.byteLength(line, 'utf8') + 1;
         if (pos <= size) lastComplete = pos;
-        if (!line.includes('"usage"') || !line.includes('"assistant"')) return;
+        if (!line.includes('"assistant"')) return;
         try {
           this.ingest(JSON.parse(line));
         } catch {
@@ -139,7 +155,9 @@ export class UsageScanner {
   private ingest(r: any) {
     const m = r?.message;
     const u = m?.usage;
-    if (r.type !== 'assistant' || !u || !r.timestamp) return;
+    if (r.type !== 'assistant' || !r.timestamp) return;
+    this.mcpCalls(r);
+    if (!u) return;
     const key = `${m.id ?? ''}:${r.requestId ?? r.uuid ?? ''}`;
     if (this.seen.has(key)) return;
     this.seen.add(key);
@@ -148,6 +166,28 @@ export class UsageScanner {
     const tok = (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_creation_input_tokens || 0);
     if (!tok) return;
     this.entries.push({ t, tok });
+  }
+
+  /** Count mcp__<server>__<tool> calls (deduplicated by tool_use id). */
+  private mcpCalls(r: any) {
+    const t = Date.parse(r.timestamp);
+    if (Number.isNaN(t) || t < Date.now() - WEEK) return;
+    for (const p of r.message?.content ?? []) {
+      if (p?.type !== 'tool_use' || typeof p.name !== 'string' || !p.name.startsWith('mcp__')) continue;
+      if (p.id) {
+        if (this.toolSeen.has(p.id)) continue;
+        this.toolSeen.add(p.id);
+      }
+      const rest = p.name.slice(5);
+      const i = rest.indexOf('__');
+      const server = i > 0 ? rest.slice(0, i) : rest;
+      const tool = i > 0 ? rest.slice(i + 2) : '';
+      let c = this.mcp.get(server);
+      if (!c) this.mcp.set(server, (c = { calls: 0, last: 0, tools: new Map() }));
+      c.calls++;
+      c.last = Math.max(c.last, t);
+      if (tool) c.tools.set(tool, (c.tools.get(tool) ?? 0) + 1);
+    }
   }
 
   snapshot(): UsageState {

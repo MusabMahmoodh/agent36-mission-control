@@ -113,6 +113,29 @@ export interface TodoItem {
   done: boolean;
 }
 
+/** A Claude Code MCP server (secrets stripped: env and header names only). */
+export interface McpServer {
+  name: string;
+  scope: 'user' | 'project' | 'local' | 'plugin' | 'claude.ai' | 'detected';
+  transport: string;
+  target: string;
+  envKeys: string[];
+  headerKeys: string[];
+  disabled?: boolean;
+  /** Tool calls in the last 7 days (all projects). */
+  calls: number;
+  lastUsed?: number;
+  /** Called in the last 10 minutes. */
+  active: boolean;
+  tools: string[];
+}
+
+export interface McpState {
+  servers: McpServer[];
+  configured: number;
+  active: number;
+}
+
 /** One plan limit exactly as Claude Code's /usage shows it. */
 export interface PlanLimit {
   label: string;
@@ -255,6 +278,7 @@ export interface MissionState {
   nextBreakIn: number;
   todos: TodoItem[];
   usage?: UsageState;
+  mcp?: McpState;
   git: GitState;
   deploys: DeployTarget[];
   agents: {
@@ -293,5 +317,6 @@ export type WebviewMessage =
   | { type: 'snooze'; minutes: number }
   | { type: 'openDashboard' }
   | { type: 'listDir'; path?: string; q?: string }
+  | { type: 'readFile'; path: string }
   | { type: 'todo'; op: 'add' | 'toggle' | 'remove'; id?: string; text?: string }
   | { type: 'break'; op: 'start' | 'end' | 'extend'; minutes?: number; fx?: string };

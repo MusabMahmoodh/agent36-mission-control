@@ -6,8 +6,9 @@ import { renderDeploys, renderPRs } from './widgets/delivery';
 import { renderInbox, renderNotifCenter, renderNotifPop } from './widgets/inbox';
 import { onDirListing } from './widgets/files';
 import { breakPopover, syncBreak } from './breakfx';
-import { deckShell, renderDeck, tickClocks } from './widgets/deck';
+import { closePop, deckShell, openPop, renderDeck, rotateDeck, setGitView, tickClocks } from './widgets/deck';
 import { syncNative } from './native';
+import { isCodeFull, onFile, openInViewer, renderViewer, setCodeFull } from './codefocus';
 
 const app = document.getElementById('app')!;
 let S: MissionState | undefined;
@@ -30,9 +31,9 @@ const SHORTCUTS: [string, string][] = [
 
 // ─────────────────────────────────────────── shell
 const CODE_CARD = `<section class="card w-code" id="w-code">
-  <div class="card-head"><span class="ico"><i class="codicon codicon-list-tree"></i></span><h2>Codebase</h2><div class="head-extra" id="h-code"></div></div>
+  <div class="card-head"><span class="ico"><i class="codicon codicon-list-tree"></i></span><h2>Codebase</h2><div class="head-extra" id="h-code"></div><button class="btn icon code-toggle" id="code-toggle" data-code-toggle="1" title="Expand the codebase"><i class="codicon codicon-screen-full"></i></button></div>
   <div class="code-tools"><input id="code-q" placeholder="⌕ Filter folders & files…" value="${esc(ui.q)}" /><div class="tsum" id="s-code"></div></div>
-  <div class="card-body" id="b-code"></div>
+  <div class="code-main"><div class="card-body" id="b-code"></div><div class="code-ed" id="code-ed"></div></div>
 </section>`;
 
 function cmdbar() {
@@ -193,6 +194,7 @@ function render() {
     renderHeader(S);
     renderDeck(S);
     renderCode(S);
+    renderViewer(S);
     if (!document.getElementById('npop')?.classList.contains('hidden')) renderNotifPop(S);
   } else {
     ensureWidgets(S.layout);
@@ -216,6 +218,8 @@ window.addEventListener('message', (e) => {
   const m = e.data;
   if (m?.type === 'focusCmd') {
     (document.getElementById('cb-input') as HTMLInputElement | null)?.focus();
+  } else if (m?.type === 'file') {
+    onFile(m);
   } else if (m?.type === 'dir') {
     onDirListing(m, () => {
       invalidate('b-code');
@@ -235,11 +239,13 @@ const toggleHelp = (show?: boolean) => document.getElementById('help')?.classLis
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement | SVGElement>(
-    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop]',
+    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-code-toggle],[data-file-open],[data-ced-close]',
   );
-  // clicks outside the notifications dropdown close it
+  // clicks outside a dropdown / popover close it
   const pop = document.getElementById('npop');
   if (pop && !pop.classList.contains('hidden') && !(e.target as Element).closest('#npop,[data-notif-pop]')) pop.classList.add('hidden');
+  const dpop = document.getElementById('dpop');
+  if (dpop && !dpop.classList.contains('hidden') && !(e.target as Element).closest('#dpop,[data-pop]')) closePop();
   if (!el) {
     if ((e.target as Element).id === 'help') toggleHelp(false);
     return;
@@ -248,7 +254,14 @@ document.addEventListener('click', (e) => {
   const d = el.dataset;
   if (d.cmd) post({ type: 'run', command: d.cmd, args: JSON.parse(d.args || '[]') });
   else if (d.url) post({ type: 'openUrl', url: d.url });
+  else if (d.file && MODE === 'full' && el.closest('#w-code')) openInViewer(d.file); // files in the Codebase card open in the viewer
   else if (d.file) post({ type: 'openFile', path: d.file });
+  else if (d.fileOpen) post({ type: 'openFile', path: d.fileOpen });
+  else if (d.codeToggle) setCodeFull(!isCodeFull());
+  else if (d.cedClose) {
+    setCodeFull(false);
+    setCodeFull(true); // keep the focus view, drop the file
+  }
   else if (d.reveal) post({ type: 'reveal', path: d.reveal });
   else if (d.term) post({ type: 'focusTerminal', name: d.term });
   else if (d.act) post({ type: 'inboxAction', id: d.act, index: Number(d.idx) });
@@ -257,6 +270,18 @@ document.addEventListener('click', (e) => {
   else if (d.themeSet) post({ type: 'setTheme', theme: d.themeSet });
   else if (d.snooze !== undefined) post({ type: 'snooze', minutes: Number(d.snooze) });
   else if (d.openDash) post({ type: 'openDashboard' });
+  else if (d.pop) {
+    if (S) openPop(d.pop, el as HTMLElement, S);
+  }
+  else if (d.popClose) closePop();
+  else if (d.pickSession) {
+    // show it in the agent panel and switch Claude Code to that session
+    ui.sel = d.pickSession;
+    saveUi();
+    post({ type: 'run', command: 'claude-vscode.editor.open', args: [d.pickSession] });
+    closePop();
+    render();
+  }
   else if (d.notifPop) {
     const p = document.getElementById('npop');
     if (p) {
@@ -287,7 +312,11 @@ document.addEventListener('click', (e) => {
   else {
     if (d.filter) ui.filter = d.filter;
     else if (d.toggle !== undefined) ui.open[d.toggle] = d.open !== '1';
-    else if (d.view) ui.view = d.view as typeof ui.view;
+    else if (d.view) {
+      ui.view = d.view as typeof ui.view;
+      // the Files tree fits the card; the other views get the whole dashboard
+      if (MODE === 'full' && d.view !== 'files') setCodeFull(true);
+    }
     else if (d.tfilter) ui.tfilter = d.tfilter as typeof ui.tfilter;
     else if (d.ifilter) {
       ui.ifilter = d.ifilter;
@@ -337,6 +366,11 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   const t = e.target as HTMLElement;
+  if (t.id === 'git-view') {
+    setGitView((t as HTMLSelectElement).value);
+    render();
+    return;
+  }
   if (t.id === 'cb-mode') {
     ui.cbMode = (t as HTMLSelectElement).value as typeof ui.cbMode;
     saveUi();
@@ -349,6 +383,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     toggleHelp(false);
     document.getElementById('npop')?.classList.add('hidden');
+    closePop();
+    if (isCodeFull() && !typing) setCodeFull(false);
     (document.activeElement as HTMLElement | null)?.blur();
   } else if (!typing && e.key === '/' && input) {
     e.preventDefault();
@@ -362,4 +398,9 @@ document.addEventListener('keydown', (e) => {
 
 setInterval(render, 20000); // refresh relative times
 setInterval(tickClocks, 1000);
+// the Git card view and the usage tile rotate every 30 seconds
+setInterval(() => {
+  rotateDeck(S);
+  render();
+}, 30_000);
 post({ type: 'ready' });
