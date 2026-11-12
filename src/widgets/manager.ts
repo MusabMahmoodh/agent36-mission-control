@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { parseSpec, secretNames, sourceKey, sourceLabel, WIDGET_DEFAULT_EVERY, WIDGET_FILE_RE, WIDGET_LIMITS, type WidgetData, type WidgetSpec, type WidgetState } from '../shared/widgets';
+import { parseSpec, secretNames, sourceKey, sourceLabel, WIDGET_DEFAULT_EVERY, WIDGET_FILE_RE, WIDGET_LIMITS, type WidgetData, type WidgetKind, type WidgetSpec, type WidgetState } from '../shared/widgets';
 import { findClaudeBin, runSource, type SourceOutcome } from './sources';
 import { authoringDoc, authoringPrompt, fixPrompt, type AuthoringPaths } from './authoring';
 import { readEnv } from '../workspace/services';
@@ -273,7 +273,7 @@ export class WidgetManager implements vscode.Disposable {
     if (!r) return { ok: false, message: `${w.id}: did not run (workspace not trusted).` };
     if (!r.ok) return { ok: false, message: `${w.id}: ${r.error}` };
     const d = r.data;
-    const n = d.kind === 'list' ? `${d.items.length} items` : d.kind === 'stats' ? `${d.stats.length} stats` : d.kind === 'table' ? `${d.rows.length} rows` : d.kind === 'progress' ? `${d.bars.length} bars` : d.kind === 'links' ? `${d.links.length} links` : d.kind === 'text' ? `${d.text.length} chars` : `notice: ${d.message}`;
+    const n = d.kind === 'list' ? `${d.items.length} items` : d.kind === 'stats' ? `${d.stats.length} stats` : d.kind === 'table' ? `${d.rows.length} rows` : d.kind === 'progress' ? `${d.bars.length} bars` : d.kind === 'links' ? `${d.links.length} links` : d.kind === 'text' ? `${d.text.length} chars` : d.kind === 'browser' ? `${d.url} can be embedded` : `notice: ${d.message}`;
     return { ok: d.kind !== 'error', message: `${w.id}: valid, ${n} in ${r.ms} ms.` };
   }
 
@@ -302,8 +302,8 @@ export class WidgetManager implements vscode.Disposable {
     return this.d.ctx.globalState.get<'claude' | 'copilot'>(AGENT_KEY, 'claude');
   }
 
-  /** "+ Add widget": write the guide, open the chosen agent with the request. */
-  async add(ask: string, agent: 'claude' | 'copilot', scope: 'project' | 'user') {
+  /** "+ Add widget": write the guide, open the chosen agent with the request (and what the wizard already asked). */
+  async add(ask: string, agent: 'claude' | 'copilot', scope: 'project' | 'user', kind: WidgetKind = 'custom', details: Record<string, string> = {}) {
     const text = ask.trim().slice(0, 500);
     if (!text) return;
     const dir = scope === 'user' ? USER_WIDGETS_DIR : this.projectDir;
@@ -314,8 +314,34 @@ export class WidgetManager implements vscode.Disposable {
     fs.mkdirSync(dir, { recursive: true });
     this.ensureAuthoring(dir);
     await this.d.ctx.globalState.update(AGENT_KEY, agent);
-    const prompt = authoringPrompt(text, scope, this.paths(), authoringDoc(this.paths()));
+    const prompt = authoringPrompt(text, scope, this.paths(), authoringDoc(this.paths()), kind, details);
     await this.openAgent(agent, prompt);
+  }
+
+  /**
+   * Write a widget file straight from the wizard (browser apps need no agent). The spec goes through
+   * the same validator as a file an agent wrote; a bad one is refused with the reason.
+   */
+  async create(spec: unknown, scope: 'project' | 'user'): Promise<{ ok: boolean; message: string }> {
+    const dir = scope === 'user' ? USER_WIDGETS_DIR : this.projectDir;
+    if (!dir) return { ok: false, message: 'Open a folder first, or add the widget as a personal one.' };
+    const id = typeof (spec as any)?.id === 'string' ? String((spec as any).id) : '';
+    const text = JSON.stringify(spec, null, 2) + '\n';
+    const r = parseSpec(text, id);
+    if (!r.ok) return { ok: false, message: r.error };
+    fs.mkdirSync(dir, { recursive: true });
+    let file = path.join(dir, `${id}.widget.json`);
+    if (fs.existsSync(file)) {
+      // keep the existing one; a second widget with the same name gets -2, -3…
+      let n = 2;
+      while (fs.existsSync(path.join(dir, `${id}-${n}.widget.json`))) n++;
+      const nid = `${id}-${n}`.slice(0, 40);
+      file = path.join(dir, `${nid}.widget.json`);
+      fs.writeFileSync(file, JSON.stringify({ ...(spec as object), id: nid }, null, 2) + '\n', 'utf8');
+    } else fs.writeFileSync(file, text, 'utf8');
+    this.ensureAuthoring(dir);
+    this.scheduleReload();
+    return { ok: true, message: `${path.basename(file)} added to ${scope === 'user' ? '~/.agent36/widgets' : PROJECT_WIDGETS_REL}.` };
   }
 
   async fix(id: string) {

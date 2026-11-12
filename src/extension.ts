@@ -1722,7 +1722,12 @@ class Controller implements vscode.Disposable {
       case 'widgets': {
         const w = this.widgets;
         if (!w) return;
-        if (m.op === 'add') void w.add(m.ask, m.agent, m.scope);
+        if (m.op === 'add') void w.add(m.ask, m.agent, m.scope, m.kind, m.details);
+        else if (m.op === 'create')
+          void w.create(m.spec, m.scope).then((r) => {
+            this.log(`create widget: ${r.message}`);
+            void (r.ok ? vscode.window.setStatusBarMessage(`$(check) ${r.message}`, 4000) : vscode.window.showErrorMessage(`Widget not added: ${r.message}`));
+          });
         else if (m.op === 'secret') void w.setSecret(m.name);
         else if (m.op === 'copy') void vscode.env.clipboard.writeText(String(m.text).slice(0, 4000));
         else if (m.op === 'approve') void w.approve(m.id);

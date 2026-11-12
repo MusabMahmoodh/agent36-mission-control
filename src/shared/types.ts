@@ -491,7 +491,9 @@ export type WebviewMessage =
   | { type: 'widgets'; op: 'approve' | 'refresh' | 'open' | 'fix' | 'validate'; id: string }
   | { type: 'widgets'; op: 'secret'; name: string }
   | { type: 'widgets'; op: 'copy'; text: string }
-  | { type: 'widgets'; op: 'add'; ask: string; agent: 'claude' | 'copilot'; scope: 'project' | 'user' };
+  | { type: 'widgets'; op: 'add'; ask: string; agent: 'claude' | 'copilot'; scope: 'project' | 'user'; kind?: 'browser' | 'tool' | 'custom'; details?: Record<string, string> }
+  /** The wizard writes a spec itself (browser apps need no agent); the extension validates it like any file. */
+  | { type: 'widgets'; op: 'create'; spec: unknown; scope: 'project' | 'user' };
 
 /** Cache key for Files-tree listings. The extension stamps replies with it and the webview compares against it: both must use this. */
 export function dirKey(arch: { builtAt?: string; linesAt?: number }): string {

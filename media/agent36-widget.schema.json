@@ -13,7 +13,7 @@
     "description": { "$ref": "#/definitions/text" },
     "icon": { "$ref": "#/definitions/icon" },
     "column": { "enum": ["L", "C", "R"], "description": "Default column; the user can move the widget." },
-    "view": { "enum": ["list", "stats", "table", "progress", "links", "text"] },
+    "view": { "enum": ["list", "stats", "table", "progress", "links", "text", "browser"], "description": "browser = a website shown inside the card (needs a browser source)." },
     "source": {
       "oneOf": [
         {
@@ -47,6 +47,16 @@
         {
           "type": "object", "additionalProperties": false, "required": ["type", "data"],
           "properties": { "type": { "const": "static" }, "data": { "$ref": "#/definitions/data" } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "url"],
+          "description": "A browser app: the https page is shown inside the card (view must be \"browser\"). The site must allow embedding; for YouTube use /embed URLs.",
+          "properties": {
+            "type": { "const": "browser" },
+            "url": { "$ref": "#/definitions/https" },
+            "pages": { "type": "array", "maxItems": 8, "items": { "type": "object", "additionalProperties": false, "required": ["label", "url"], "properties": { "label": { "type": "string", "minLength": 1, "maxLength": 40 }, "url": { "$ref": "#/definitions/https" } } } },
+            "height": { "type": "integer", "minimum": 160, "maximum": 1200 }
+          }
         }
       ]
     },

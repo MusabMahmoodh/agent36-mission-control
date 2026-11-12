@@ -4,12 +4,20 @@ Add your own widgets to the dashboard by asking for them: *"I need my unread ema
 
 The design decision that makes this safe: **agents write a spec, not extension code.** A custom widget is a small JSON file that follows a strict, versioned schema, and the extension draws it with a generic renderer. The extension validates every file against rules enforced in code. Anything outside them is rejected and shown as an error card, never partly rendered. An update of the extension can't wipe your widgets, a bad widget can't break the dashboard, and nothing an agent writes can run inside the webview.
 
+## Three kinds of widget
+
+| Kind | What it is | How it is made |
+|---|---|---|
+| **Browser app** | A website shown *inside* the card: a YouTube playlist, docs, a Grafana board, your own app. Tabs for several pages, reload, open in your browser. | The wizard writes the file itself, instantly. No agent, no usage. |
+| **Tool data** | Numbers or lists from an API, a CLI or a script: issues, builds, outdated packages, errors. | The wizard asks what to show, where the data comes from (API, CLI, connector), how fresh and how to show it; an agent wires it up. |
+| **Custom app** | Anything else, including email and calendar through your claude.ai connectors. | The agent **interviews you first**, one question at a time (what to show, where the data lives, how it should look, how fresh, what a click does, where it lives), agrees a 3-line plan, then builds. Untick "ask me first" to build straight away. |
+
 ## Adding one
 
 1. Open **Customize layout** (the layout button in the header) and click **+ Add widget**, or open the **Agents** menu, or run `Agent36: Add Custom Widget…`.
-2. Say what it should show. Choose where it lives (**this project** or **every project**) and which agent writes it (Claude Code by default; Copilot if installed).
-3. The agent gets the full authoring guide (spec, rules, data contracts, how to test) with your request, writes the file, validates it and tells you when it is done.
-4. The dashboard picks the file up the moment it is saved. A widget that runs a command or Claude Code asks you to **Allow** it once (again if the command or prompt changes). Then the data appears.
+2. Pick the kind. Fill in the step for it: a browser app wants a title and a page URL (YouTube watch, short and playlist links are turned into embed URLs; youtube.com's own pages can't be framed and the form says so); tool data wants what to show plus any API URL or command you already know; a custom app wants a description and what it may need.
+3. Choose where it lives (**this project** or **every project**) and, for agent-built widgets, which agent (Claude Code by default; Copilot if installed). A browser app is written right away; the others open the agent with the full authoring guide and your answers.
+4. The dashboard picks the file up the moment it is saved. A widget that runs a command or Claude Code asks you to **Allow** it once (again if the command or prompt changes). A browser app checks once an hour that the site still allows embedding; a refusal shows as a notice with **Open in browser** instead of a blank frame.
 
 The same guide is saved as `AUTHORING.md` next to the widgets, so any agent can follow it later ("add a badge for overdue items to the meetings widget").
 
@@ -50,6 +58,7 @@ No other keys. Every string is plain text (max 300 characters). The JSON schema 
 | `command` | runs `"command"` in the project folder (personal widgets: in `~/.agent36/widgets`) with the project's `.env` loaded; stdout must be one JSON object | **trusted workspaces only**; approved once; 20 s timeout; 256 KB output; `every` ≥ 30 s |
 | `http` | GETs an **https** JSON URL; optional `headers` and `map` | header secrets are referenced by name: `{"Authorization": {"secret": "gh-token"}}`; you type the value once and it lives in VS Code SecretStorage; 10 s timeout |
 | `agent` | runs Claude Code headless (`claude -p … --output-format json`) with `"prompt"` on an interval and expects the JSON back. This is how email and calendar work: Claude uses your own claude.ai connectors (Gmail, Google Calendar, Drive…) | `every` ≥ 300 s (default 900); runs only while the dashboard is visible; approved once, because it uses your Claude usage; the prompt must say it is read-only; the run gets no Bash, edit or write tools and is not saved as a session |
+| `browser` | shows `"url"` inside the card (`"view"` must be `"browser"`); optional `"pages": [{"label","url"}]` become tabs (max 8) and `"height"` in px (160–1200, default 340) | https only; the frame is sandboxed; the extension reads the site's `X-Frame-Options` / `frame-ancestors` and shows a notice when the site refuses to be embedded |
 
 `http` + `map` shapes any API response without code, with dotted paths:
 `"map": { "items": "$", "title": "title", "subtitle": "user.login", "time": "updated_at", "url": "html_url", "badge": "state" }` for a list (`"$"` is the response itself), `"map": { "stats": [ { "label": "Open issues", "value": "open_issues_count" } ] }` for stats, `"map": { "text": "message" }` for text.
@@ -66,6 +75,7 @@ What a source returns, strictly (unknown keys are rejected):
 | `progress` | `{ "bars": [ { "label", "value", "max"? (100), "tone"? } ] }` | 20 |
 | `links` | `{ "links": [ { "label", "url", "icon"? } ] }` | 30 |
 | `text` | `{ "text": "plain text with line breaks" }` | 4000 chars |
+| `browser` | no data: the `browser` source is the content | |
 
 Any source may answer `{ "error": "Connect Gmail in Claude Code's /mcp first" }`; it is shown as a notice in the card rather than failing silently. `tone` is `ok | warn | bad | info | muted` and maps to the theme's colours; there are no custom colours or CSS.
 
@@ -107,6 +117,15 @@ These are enforced in code (`src/shared/widgets.ts`), with unit tests for each:
   "source": { "type": "agent", "every": 900,
     "prompt": "Read-only task, do not send, change or delete anything. Using the Google Calendar connector, list my next 5 events from now on my primary calendar. Return JSON only: {\"items\": [{\"title\": \"<event title>\", \"subtitle\": \"<location or first attendee>\", \"time\": \"<start as ISO 8601>\", \"url\": \"<htmlLink>\"}]}" },
   "empty": "No upcoming events", "actions": [ { "label": "Open calendar", "url": "https://calendar.google.com" } ] }
+```
+
+**Focus music** (browser app: a YouTube playlist inside the dashboard, with two tabs), `~/.agent36/widgets/focus-music.widget.json`:
+
+```json
+{ "$schema": "agent36-widget/v1", "id": "focus-music", "title": "Focus music", "icon": "play", "column": "R", "view": "browser",
+  "source": { "type": "browser", "url": "https://www.youtube.com/embed/videoseries?list=PLxxxxxxxx", "height": 340,
+    "pages": [ { "label": "Lo-fi", "url": "https://www.youtube.com/embed/videoseries?list=PLxxxxxxxx" }, { "label": "Piano", "url": "https://www.youtube.com/embed/videoseries?list=PLyyyyyyyy" } ] },
+  "actions": [ { "label": "Open in browser", "icon": "link-external", "url": "https://www.youtube.com/playlist?list=PLxxxxxxxx" } ] }
 ```
 
 **Unread email** (agent + Gmail connector): the same shape with the Gmail connector and `"unread": true` on each item. If the connector is not connected (on Windows the Gmail connector often shows *Needs Auth* in Claude Code's `/mcp`), the card says *Connect Gmail in Claude Code's /mcp first* instead of failing silently.

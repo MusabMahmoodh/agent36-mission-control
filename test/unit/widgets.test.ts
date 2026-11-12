@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { applyMap, findSecret, looksLikeHtml, parseSpec, safeRelPath, sourceKey, validateData, validateSpec, WIDGET_LIMITS } from '../../src/shared/widgets';
+import { applyMap, embedUrl, findSecret, frameAllowed, looksLikeHtml, parseSpec, safeRelPath, slugId, sourceKey, validateData, validateSpec, WIDGET_LIMITS } from '../../src/shared/widgets';
 import { extractJson, parsePayload, runSource } from '../../src/widgets/sources';
 
 const base = { $schema: 'agent36-widget/v1', id: 'w', title: 'W', view: 'list' as const };
@@ -176,6 +176,35 @@ test('http map shapes any response without code', () => {
   assert.deepEqual(stats.stats.map((s: any) => s.value), ['4', '2']);
   const notArr = applyMap('list', { data: {} }, { items: 'data', title: 't' }) as any;
   assert.match(notArr.error, /did not point at an array/);
+});
+
+test('browser apps: https pages inside the card, view and source must match, pages and height are capped', () => {
+  ok({ ...base, view: 'browser', source: { type: 'browser', url: 'https://www.youtube.com/embed/videoseries?list=PL123', height: 320, pages: [{ label: 'Lo-fi', url: 'https://www.youtube.com/embed/videoseries?list=PL123' }] } });
+  bad({ ...base, view: 'browser', source: { type: 'static', data: { url: 'https://x.dev' } } }, /browser view needs/);
+  bad({ ...base, view: 'list', source: { type: 'browser', url: 'https://x.dev' } }, /needs "view": "browser"/);
+  bad({ ...base, view: 'browser', source: { type: 'browser', url: 'http://x.dev' } }, /https/);
+  bad({ ...base, view: 'browser', source: { type: 'browser', url: 'https://x.dev', height: 20 } }, /height/);
+  bad({ ...base, view: 'browser', source: { type: 'browser', url: 'https://x.dev', pages: Array.from({ length: 9 }, (_, i) => ({ label: `p${i}`, url: 'https://x.dev' })) } }, /pages/);
+  bad({ ...base, view: 'browser', source: { type: 'browser', url: 'https://x.dev', script: 'alert(1)' } }, /unknown key/);
+  const d = validateData('browser', { url: 'https://x.dev' });
+  assert.ok(d.ok && d.value.kind === 'browser' && d.value.height === 340 && d.value.pages.length === 0);
+});
+
+test('browser apps: YouTube links become embed URLs; framing refusals are read from headers', () => {
+  assert.equal(embedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ').url, 'https://www.youtube.com/embed/dQw4w9WgXcQ');
+  assert.equal(embedUrl('https://youtu.be/dQw4w9WgXcQ?list=PLabc').url, 'https://www.youtube.com/embed/dQw4w9WgXcQ?list=PLabc');
+  assert.equal(embedUrl('https://www.youtube.com/playlist?list=PLabc').url, 'https://www.youtube.com/embed/videoseries?list=PLabc');
+  assert.equal(embedUrl('https://www.youtube.com/shorts/abcdefghijk').url, 'https://www.youtube.com/embed/abcdefghijk');
+  assert.match(embedUrl('https://www.youtube.com/').note ?? '', /can't be embedded/);
+  assert.deepEqual(embedUrl('https://docs.acme.dev/guide'), { url: 'https://docs.acme.dev/guide', changed: false });
+  assert.equal(frameAllowed({}).ok, true);
+  assert.equal(frameAllowed({ 'x-frame-options': 'SAMEORIGIN' }).ok, false);
+  assert.equal(frameAllowed({ 'x-frame-options': 'DENY' }).ok, false);
+  assert.equal(frameAllowed({ 'content-security-policy': "default-src 'self'; frame-ancestors 'self' https://app.acme.dev" }).ok, false);
+  assert.equal(frameAllowed({ 'content-security-policy': "frame-ancestors *" }).ok, true);
+  assert.equal(frameAllowed({ 'content-security-policy': "default-src 'self'" }).ok, true, 'no frame-ancestors directive = allowed');
+  assert.equal(slugId('My YouTube · Focus music!!'), 'my-youtube-focus-music');
+  assert.equal(slugId('   '), 'widget');
 });
 
 test('agent answers: JSON is pulled out of prose or a fence', () => {

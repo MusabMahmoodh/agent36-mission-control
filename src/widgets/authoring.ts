@@ -1,4 +1,4 @@
-import { WIDGET_ICONS, WIDGET_LIMITS } from '../shared/widgets';
+import { WIDGET_ICONS, WIDGET_LIMITS, type WidgetKind } from '../shared/widgets';
 
 /**
  * The authoring guide an agent follows to build a custom widget. It is saved as AUTHORING.md next to the
@@ -36,6 +36,17 @@ Anything outside the rules below is rejected and shown as an error card, so foll
 
 The dashboard watches both folders and reloads a widget the moment its file changes.
 
+## Three kinds of widget
+
+1. **Browser app**: a website shown *inside* the card (\`"view": "browser"\` + a \`browser\` source). YouTube, docs, a dashboard,
+   the user's own app. The page must allow embedding: YouTube needs \`https://www.youtube.com/embed/<videoId>\` or
+   \`https://www.youtube.com/embed/videoseries?list=<playlistId>\` (youtube.com's normal pages refuse frames); many sites send
+   X-Frame-Options and can't be embedded, and the extension checks that and says so in the card. Never build a browser app as a
+   \`links\` widget: links open outside VS Code, which is not what the user asked for.
+2. **Tool data**: numbers or lists from an API (\`http\` + \`map\`), a CLI or a script (\`command\`), a file, or a claude.ai connector
+   through Claude (\`agent\`). Shown as list, stats, table, progress, links or text.
+3. **Custom app**: anything else. **Interview the user first** (see "Custom apps" below), agree a short plan, then build it from the same parts.
+
 ## The file
 
 \`\`\`jsonc
@@ -64,6 +75,7 @@ No other keys. Every string is plain text (max ${WIDGET_LIMITS.str} chars): **no
 | \`command\` | \`"command": "node .mission-control/widgets/scripts/x.js"\` runs in the project folder (personal widgets: in \`~/.agent36/widgets\`) with the project's \`.env\` loaded; **stdout must be one JSON object** in the view's contract | trusted workspaces only; the user approves it once (again if the command changes); 20 s timeout; 256 KB output; \`"every"\` min ${WIDGET_LIMITS.minEvery} s |
 | \`http\` | GET \`"url"\` (https only) and parse JSON | optional \`"headers"\`; secret values are **never** written: use \`{"Authorization": {"secret": "gh-token"}}\` and the user is asked for the value (kept in VS Code SecretStorage); optional \`"map"\` (below); 10 s timeout |
 | \`agent\` | runs Claude Code headless on an interval with \`"prompt"\` and expects the JSON back; Claude can use the user's claude.ai connectors (Gmail, Google Calendar, Drive, …) | \`"every"\` min ${WIDGET_LIMITS.minAgentEvery} s (default 900); runs only while the dashboard is visible; the user opts in once (it uses their Claude usage); **the prompt must say it is read-only** (include the words "read-only" and "do not send, change or delete anything") and must describe the exact JSON to return |
+| \`browser\` | shows \`"url"\` (https) inside the card; optional \`"pages": [{"label","url"}]\` become tabs (max ${WIDGET_LIMITS.pages}, the first is the default) and \`"height"\` in px (${WIDGET_LIMITS.minHeight}–${WIDGET_LIMITS.maxHeight}, default 340); requires \`"view": "browser"\` | the page must allow embedding (no X-Frame-Options / frame-ancestors refusal); the extension checks once an hour and shows a notice instead of a blank frame; the frame is sandboxed |
 
 \`http\` + \`map\` shapes any API response without code, with dotted paths:
 \`"map": { "items": "$", "title": "title", "subtitle": "user.login", "time": "updated_at", "url": "html_url", "badge": "state" }\`
@@ -78,6 +90,7 @@ for a list (\`"$"\` = the response itself), \`"map": { "stats": [ { "label": "Op
 - \`progress\`: \`{ "bars": [ { "label", "value": number, "max"?: number (default 100), "tone"? } ] }\` — max ${WIDGET_LIMITS.bars}
 - \`links\`: \`{ "links": [ { "label", "url" (https), "icon"? } ] }\` — max ${WIDGET_LIMITS.links}
 - \`text\`: \`{ "text": "plain text, line breaks allowed" }\` — max ${WIDGET_LIMITS.text} chars
+- \`browser\`: no data; the \`browser\` source *is* the content
 - Any source may answer \`{ "error": "Connect Gmail in Claude Code's /mcp first" }\`: shown as a notice in the card instead of failing silently.
 
 \`tone\` is one of \`ok | warn | bad | info | muted\` (theme colours; there are no custom colours).
@@ -137,6 +150,26 @@ with \`scripts/todos.js\` printing \`{"items":[{"title":"TODO: handle retries","
 Outdated packages (command + stats): \`"command": "node .mission-control/widgets/scripts/outdated.js"\` where the script runs \`npm outdated --json\`
 and prints \`{"stats":[{"label":"Outdated","value":7,"tone":"warn"},{"label":"Major","value":2,"tone":"bad"}]}\`.
 
+A YouTube playlist inside the dashboard (browser app, no script, no agent run):
+\`\`\`json
+{ "$schema": "agent36-widget/v1", "id": "focus-music", "title": "Focus music", "icon": "play", "column": "R", "view": "browser",
+  "source": { "type": "browser", "url": "https://www.youtube.com/embed/videoseries?list=PLxxxxxxxx", "height": 320,
+    "pages": [ { "label": "Lo-fi", "url": "https://www.youtube.com/embed/videoseries?list=PLxxxxxxxx" }, { "label": "Piano", "url": "https://www.youtube.com/embed/videoseries?list=PLyyyyyyyy" } ] },
+  "actions": [ { "label": "Open YouTube", "url": "https://www.youtube.com" } ] }
+\`\`\`
+
+## Custom apps: interview first
+
+When the request is open-ended ("a widget for my side project", "something for standups"), do not guess. Ask the user, **one question at a
+time**, and wait for each answer:
+1. What exactly should it show? (the 3–5 things they want to see at a glance)
+2. Where does that data live? (a website to embed · an API · a CLI or script · files in the repo · email / calendar / another connector)
+3. How should it look? (list · stats · table · progress · links · text · the page itself)
+4. How fresh does it need to be? (refresh interval; remember the minimums)
+5. What should clicking an item do? (open a URL · open a file · copy · start an agent · nothing)
+6. Where should it live? (this project · every project) and in which column.
+Then write a 3-line plan (kind, source, view), get an OK, build it, validate it and show the user the file path. Keep secrets out of the file.
+
 Open GitHub issues (http + map + a secret):
 \`\`\`json
 { "$schema": "agent36-widget/v1", "id": "gh-issues", "title": "Open issues", "icon": "issues", "view": "list",
@@ -158,16 +191,32 @@ Platform: ${p.platform}.
 }
 
 /** The first prompt for the agent: the user's request, then the whole guide. */
-export function authoringPrompt(ask: string, scope: 'project' | 'user', p: AuthoringPaths, doc: string): string {
+export function authoringPrompt(ask: string, scope: 'project' | 'user', p: AuthoringPaths, doc: string, kind: WidgetKind = 'custom', details: Record<string, string> = {}): string {
   const dir = scope === 'user' ? p.userDir : (p.projectDir ?? '.mission-control/widgets');
-  return `Add a custom widget to my Mission Control dashboard. It should show: **${ask.trim()}**
-
-Write it as a ${scope === 'user' ? `personal widget in ${dir}` : `project widget in ${dir}`} (create the folder if needed). Pick the source that fits:
-an \`agent\` source when the data lives in my email, calendar or another claude.ai connector; a \`command\` source with a small script for anything local
-(repo, npm, git, files); \`http\` + \`map\` for a public JSON API. Choose the view that fits the data, keep the title short, and validate with the command in
-"How to test" before you finish. Do not touch the extension's own code.
-
-The same guide is saved as ${dir}/AUTHORING.md.
+  const where = `Write it as a ${scope === 'user' ? `personal widget in ${dir}` : `project widget in ${dir}`} (create the folder if needed).`;
+  const known = Object.entries(details)
+    .filter(([, v]) => v && v.trim())
+    .map(([k, v]) => `- ${k}: ${v.trim()}`)
+    .join('\n');
+  let head: string;
+  if (kind === 'browser')
+    head = `Add a **browser app** widget to my Mission Control dashboard: a website shown inside the card. It should show: **${ask.trim()}**
+${known ? `\nWhat I already answered:\n${known}\n` : ''}
+${where} Use \`"view": "browser"\` with a \`browser\` source. The page must allow embedding: for YouTube use an /embed URL (video, or
+videoseries?list= for a playlist), and if a site can't be embedded tell me instead of making a links widget. Validate before you finish.`;
+  else if (kind === 'tool')
+    head = `Add a **tool data** widget to my Mission Control dashboard. It should show: **${ask.trim()}**
+${known ? `\nWhat I already answered:\n${known}\n` : ''}
+${where} Pick the source that fits: \`http\` + \`map\` for an API (secrets by name only), a \`command\` with a small script for a CLI or anything
+local (repo, npm, git, files), an \`agent\` source when the data lives in my email, calendar or another claude.ai connector. Choose the view
+that fits the data, keep the title short, and validate with the command in "How to test" before you finish. If something important is
+unclear (which API, which account, which repo), ask me before writing the file.`;
+  else
+    head = `Add a **custom** widget to my Mission Control dashboard. What I want: **${ask.trim()}**
+${known ? `\nWhat I already answered:\n${known}\n` : ''}
+${where} ${details.interview === 'no' ? 'Build it directly from the guide below; ask only if something is genuinely unclear.' : 'Before writing anything, interview me following "Custom apps: interview first" in the guide below: one question at a time, skip the ones already answered above, then a 3-line plan, wait for my OK, then build and validate.'}`;
+  return `${head}
+Do not touch the extension's own code. The same guide is saved as ${dir}/AUTHORING.md.
 
 ---
 

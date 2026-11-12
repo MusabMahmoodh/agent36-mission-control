@@ -11,13 +11,16 @@
 export const WIDGET_SCHEMA = 'agent36-widget/v1';
 export const WIDGET_FILE_RE = /^([a-z0-9][a-z0-9-]{0,39})\.widget\.json$/;
 
-export const WIDGET_VIEWS = ['list', 'stats', 'table', 'progress', 'links', 'text'] as const;
+export const WIDGET_VIEWS = ['list', 'stats', 'table', 'progress', 'links', 'text', 'browser'] as const;
 export type WidgetView = (typeof WIDGET_VIEWS)[number];
 export const WIDGET_TONES = ['ok', 'warn', 'bad', 'info', 'muted'] as const;
 export type WidgetTone = (typeof WIDGET_TONES)[number];
 export const WIDGET_COLUMNS = ['L', 'C', 'R'] as const;
 export type WidgetColumn = (typeof WIDGET_COLUMNS)[number];
-export const WIDGET_SOURCES = ['command', 'http', 'file', 'agent', 'static'] as const;
+export const WIDGET_SOURCES = ['command', 'http', 'file', 'agent', 'static', 'browser'] as const;
+/** The three kinds of widget the "Add a widget" wizard offers; the agent prompt and the form depend on it. */
+export const WIDGET_KINDS = ['browser', 'tool', 'custom'] as const;
+export type WidgetKind = (typeof WIDGET_KINDS)[number];
 export type WidgetSourceType = (typeof WIDGET_SOURCES)[number];
 
 /** Codicon names a widget may use (header icon, list items, links). */
@@ -46,6 +49,10 @@ export const WIDGET_LIMITS = {
   bars: 20,
   links: 30,
   actions: 4,
+  /** browser app: pages (tabs) and frame height in px */
+  pages: 8,
+  minHeight: 160,
+  maxHeight: 1200,
   /** bytes, spec file */
   spec: 64 * 1024,
   /** bytes, data returned by a source */
@@ -55,7 +62,7 @@ export const WIDGET_LIMITS = {
   maxEvery: 86400,
 } as const;
 
-export const WIDGET_DEFAULT_EVERY: Record<WidgetSourceType, number> = { command: 120, http: 120, file: 60, agent: 900, static: 86400 };
+export const WIDGET_DEFAULT_EVERY: Record<WidgetSourceType, number> = { command: 120, http: 120, file: 60, agent: 900, static: 86400, browser: 3600 };
 
 // ───────────────────────── spec types
 export type WidgetHeaderValue = string | { secret: string };
@@ -79,7 +86,9 @@ export type WidgetSource =
   | { type: 'http'; url: string; headers?: Record<string, WidgetHeaderValue>; every?: number; map?: WidgetHttpMap }
   | { type: 'file'; path: string; every?: number }
   | { type: 'agent'; prompt: string; every?: number }
-  | { type: 'static'; data: unknown };
+  | { type: 'static'; data: unknown }
+  /** a browser app: an https page shown inside the card (view must be "browser"); `pages` are tabs, the first is the default */
+  | { type: 'browser'; url: string; pages?: { label: string; url: string }[]; height?: number };
 
 export type WidgetAction = { label: string; icon?: string } & ({ url: string } | { file: string } | { copy: string } | { prompt: string });
 
@@ -132,6 +141,7 @@ export type WidgetData =
   | { kind: 'progress'; bars: WidgetBar[] }
   | { kind: 'links'; links: WidgetLink[] }
   | { kind: 'text'; text: string }
+  | { kind: 'browser'; url: string; pages: { label: string; url: string }[]; height: number }
   /** a soft error from the source itself ("Connect Gmail in /mcp first"), shown as a notice */
   | { kind: 'error'; message: string };
 
@@ -360,6 +370,23 @@ function checkSource(v: unknown, c: Ctx): string | undefined {
     }
     case 'static':
       return checkKeys(v, ['type!', 'data!'], c);
+    case 'browser':
+      return checkKeys(v, ['type!', 'url!', 'pages', 'height'], c) ?? checkBrowser(v, c);
+  }
+  return undefined;
+}
+
+function checkBrowser(v: Record<string, unknown>, c: Ctx): string | undefined {
+  const e = checkUrl(v.url, at(c, 'url'));
+  if (e) return e;
+  if (v.height !== undefined && (typeof v.height !== 'number' || v.height < WIDGET_LIMITS.minHeight || v.height > WIDGET_LIMITS.maxHeight)) return `${c.path}.height must be between ${WIDGET_LIMITS.minHeight} and ${WIDGET_LIMITS.maxHeight} pixels`;
+  if (v.pages !== undefined) {
+    if (!Array.isArray(v.pages) || v.pages.length > WIDGET_LIMITS.pages) return `${c.path}.pages must be an array of at most ${WIDGET_LIMITS.pages}`;
+    for (const [i, p] of v.pages.entries()) {
+      const pc = at(at(c, 'pages'), i);
+      const pe = checkKeys(p, ['label!', 'url!'], pc) ?? checkStr((p as any).label, at(pc, 'label'), 40) ?? checkUrl((p as any).url, at(pc, 'url'));
+      if (pe) return pe;
+    }
   }
   return undefined;
 }
@@ -389,6 +416,7 @@ export function validateSpec(json: unknown, fileId: string): WidgetResult<Widget
     }
   }
   const src = j.source as WidgetSource;
+  if ((j.view === 'browser') !== (src.type === 'browser')) return fail(src.type === 'browser' ? 'a browser source needs "view": "browser"' : 'the browser view needs "source": {"type": "browser", "url": "https://…"}');
   if (src.type === 'static') {
     const d = validateData(j.view as WidgetView, src.data);
     if (!d.ok) return fail(`source.data: ${d.error}`);
@@ -550,6 +578,12 @@ export function validateData(view: WidgetView, raw: unknown): WidgetResult<Widge
       if (e) return fail(e);
       return { ok: true, value: { kind: 'text', text: raw.text as string } };
     }
+    case 'browser': {
+      const e = checkKeys(raw, ['url!', 'pages', 'height'], c) ?? checkBrowser(raw, { path: '' });
+      if (e) return fail(e);
+      const pages = ((raw.pages as { label: string; url: string }[] | undefined) ?? []).map((p) => ({ label: p.label, url: p.url }));
+      return { ok: true, value: { kind: 'browser', url: raw.url as string, pages, height: (raw.height as number | undefined) ?? 340 } };
+    }
   }
   return fail(`unknown view ${view}`);
 }
@@ -612,9 +646,45 @@ export function sourceKey(s: WidgetSource): string {
       return `http:${s.url}`;
     case 'file':
       return `file:${s.path}`;
+    case 'browser':
+      return `browser:${s.url}`;
     default:
       return 'static';
   }
+}
+
+// ───────────────────────── browser apps
+/**
+ * Turn a page URL into one that allows embedding where we know how: YouTube watch / short / playlist /
+ * youtu.be links become /embed URLs (youtube.com itself refuses to be framed). Anything else is returned as is.
+ */
+export function embedUrl(input: string): { url: string; changed: boolean; note?: string } {
+  const u = input.trim();
+  let m = u.match(/^https:\/\/(?:www\.|m\.)?youtube\.com\/watch\?(?:.*&)?v=([\w-]{6,})(?:.*[&?]list=([\w-]+))?/i) ?? u.match(/^https:\/\/youtu\.be\/([\w-]{6,})(?:\?(?:.*&)?list=([\w-]+))?/i);
+  if (m) return { url: `https://www.youtube.com/embed/${m[1]}${m[2] ? `?list=${m[2]}` : ''}`, changed: true, note: 'YouTube link changed to its embed URL' };
+  m = u.match(/^https:\/\/(?:www\.)?youtube\.com\/shorts\/([\w-]{6,})/i);
+  if (m) return { url: `https://www.youtube.com/embed/${m[1]}`, changed: true, note: 'YouTube link changed to its embed URL' };
+  m = u.match(/^https:\/\/(?:www\.)?youtube\.com\/playlist\?(?:.*&)?list=([\w-]+)/i);
+  if (m) return { url: `https://www.youtube.com/embed/videoseries?list=${m[1]}`, changed: true, note: 'YouTube playlist changed to its embed URL' };
+  if (/^https:\/\/(?:www\.|m\.)?youtube\.com\/?(\?|$|results|@|channel|c\/|feed|user)/i.test(u)) return { url: u, changed: false, note: "YouTube's own pages can't be embedded; use a video or playlist link, or search inside an embedded player" };
+  return { url: u, changed: false };
+}
+
+/**
+ * Can this page be shown in a frame? Decided from its response headers (X-Frame-Options and the
+ * Content-Security-Policy frame-ancestors directive), the same signals the browser uses.
+ */
+export function frameAllowed(headers: Record<string, string | undefined>): { ok: boolean; reason?: string } {
+  const h = (k: string) => headers[k] ?? headers[k.toLowerCase()] ?? '';
+  const xfo = h('x-frame-options').trim().toLowerCase();
+  if (xfo === 'deny' || xfo === 'sameorigin' || xfo.startsWith('allow-from')) return { ok: false, reason: `the site sends X-Frame-Options: ${xfo.toUpperCase()}` };
+  const csp = h('content-security-policy');
+  const fa = csp.split(';').map((d) => d.trim()).find((d) => /^frame-ancestors\s/i.test(d));
+  if (fa) {
+    const sources = fa.replace(/^frame-ancestors\s+/i, '').toLowerCase();
+    if (!/(^|\s)\*(\s|$)|vscode-webview:|https:(\s|$)/.test(sources)) return { ok: false, reason: `the site's Content-Security-Policy only allows ${sources || "'none'"} to embed it` };
+  }
+  return { ok: true };
 }
 
 /** A one-line description of what the source does, for the approval card. Never includes a secret. */
@@ -628,9 +698,23 @@ export function sourceLabel(s: WidgetSource): string {
       return s.url;
     case 'file':
       return s.path;
+    case 'browser':
+      return s.url;
     default:
       return 'data in the file';
   }
+}
+
+/** A widget id from a title: "My YouTube · music" → "my-youtube-music". */
+export function slugId(title: string): string {
+  const s = title
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/g, '');
+  return s || 'widget';
 }
 
 /** Names of the secrets an http source references. */

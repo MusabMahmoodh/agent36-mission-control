@@ -25,8 +25,12 @@ export interface UiState {
   pvUrl?: string;
   pvAuto?: boolean;
   pvDev?: string;
+  /** Sessions board (narrow panel): forced on or off; unset = by width (see webview/board.ts) */
+  board?: 'on' | 'off';
   /** user-resized widget heights by element id (full dashboard) */
   h?: Record<string, string>;
+  /** selected page (tab) per browser-app custom widget */
+  cwPage?: Record<string, number>;
 }
 
 const saved = vscode.getState() || {};

@@ -110,9 +110,9 @@ export function hue(id: string) {
   return PALETTE[Math.abs(h) % PALETTE.length];
 }
 const GLYPH = ['✦', '✺', '✧', '❖', '✶', '✹'];
-const glyph = (id: string) => GLYPH[PALETTE.indexOf(hue(id))];
+export const glyph = (id: string) => GLYPH[PALETTE.indexOf(hue(id))];
 
-const VERB: Record<AgentEvent['kind'], [string, string, string]> = {
+export const VERB: Record<AgentEvent['kind'], [string, string, string]> = {
   edit: ['editing', 'edited', 'Edit'],
   read: ['reading', 'read', 'Read'],
   search: ['searching', 'searched', 'Search'],
@@ -129,7 +129,7 @@ export function fmtTok(n: number) {
   return String(n);
 }
 
-function sparkSvg(key: string, values: number[], w = 120, h = 28, color = 'var(--cyan)') {
+export function sparkSvg(key: string, values: number[], w = 120, h = 28, color = 'var(--cyan)') {
   if (!values.length) values = [0];
   const max = Math.max(1, ...values);
   const step = values.length > 1 ? w / (values.length - 1) : w;
@@ -155,7 +155,7 @@ function selected(s: MissionState): AgentSession | undefined {
   return list.find((x) => x.id === ui.sel) ?? list[0];
 }
 
-const currentEvent = (a: AgentSession) => a.events[0];
+export const currentEvent = (a: AgentSession) => a.events[0];
 const lastEdit = (a: AgentSession) => a.events.find((e) => e.kind === 'edit');
 const viewAll = (attrs: string, label = 'View all') => `<a class="viewall" ${attrs}>${label} →</a>`;
 
@@ -414,8 +414,8 @@ export function robotSvg(state: string) {
   </div>`;
 }
 
-const KIND_ICON: Record<AgentEvent['kind'], string> = { edit: 'edit', read: 'eye', search: 'search', run: 'terminal', web: 'globe', task: 'tasklist', other: 'tools' };
-function toastText(e: AgentEvent) {
+export const KIND_ICON: Record<AgentEvent['kind'], string> = { edit: 'edit', read: 'eye', search: 'search', run: 'terminal', web: 'globe', task: 'tasklist', other: 'tools' };
+export function toastText(e: AgentEvent) {
   if (!e.target) return e.tool;
   if (e.kind === 'edit' || e.kind === 'read') return e.target.split('/').pop() || e.target;
   const t = e.target.replace(/\s+/g, ' ');
@@ -551,7 +551,7 @@ function hashN(str: string, n: number) {
 }
 
 /** A small, realistic animation of what the agent is doing right now. */
-function liveView(a: AgentSession, s: MissionState) {
+export function liveView(a: AgentSession, s: MissionState) {
   const ev = currentEvent(a);
   if (a.status === 'waiting')
     return `<div class="lv lv-wait"><div class="lv-ic">!</div><div><b>Waiting for you</b><p>${esc(a.statusNote || 'The agent needs your input.')}</p>${cmd('Open session', 'claude-vscode.editor.open', [a.id], 'primary xs')}</div></div>`;

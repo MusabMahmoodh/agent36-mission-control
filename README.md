@@ -100,6 +100,9 @@ Agents don't get tired; you do. Hit **☕ Break**, pick a length and an exit eff
 ### ✦ Command bar
 Type a task and press <kbd>Enter</kbd>. The agent runs in a **Claude tab**, a **terminal**, or an **isolated git worktree** on its own branch, so parallel agents never collide. Press <kbd>/</kbd> from anywhere in the dashboard to jump to it.
 
+### ▤ Sessions board
+Put Mission Control beside a Claude tab and it stops being a dashboard: at 980px or narrower it becomes a **board of sessions**, nothing else. One card per running session, the one that needs you on top, then the ones that went quiet, then the busy ones. Each card answers "how is it doing?": what it is doing now, the time on this turn, plan progress with the current and next step, files and diff size, actions and pace. Click a card for its live view and steps. The **Sessions** button in the header brings the board up at any width; **Dashboard** takes you back.
+
 ### ◧ Agent Mode
 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>A</kbd> switches VS Code into a layout built for supervising agents:
 

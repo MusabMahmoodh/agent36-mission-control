@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { exec, execFile } from 'child_process';
-import { applyMap, isHttpsUrl, validateData, WIDGET_LIMITS, type WidgetData, type WidgetSpec } from '../shared/widgets';
+import { applyMap, frameAllowed, isHttpsUrl, validateData, WIDGET_LIMITS, type WidgetData, type WidgetSpec } from '../shared/widgets';
 
 /**
  * Runs a widget's source and returns validated data. Pure Node: the caller (the extension or the CLI
@@ -60,6 +60,13 @@ export async function runSource(spec: WidgetSpec, env: SourceEnv): Promise<Sourc
         if (!env.trusted) return done({ ok: false, error: 'agent widgets only run in trusted workspaces' });
         if (!env.allowAgent) return done({ ok: false, error: 'agent runs are off here' });
         return done(await runAgent(s.prompt, env));
+      case 'browser': {
+        // the "data" is the page itself; the run checks the site allows embedding so a refusal is a clear notice, not a blank frame
+        const pages = s.pages ?? [];
+        const probe = await probeFrame(s.url);
+        if (!probe.ok) return done({ ok: true, raw: { error: `${new URL(s.url).hostname} can't be shown inside the dashboard: ${probe.reason}. Open it in the browser, or use an embed URL.` } });
+        return done({ ok: true, raw: { url: s.url, pages, height: s.height ?? 340 } });
+      }
     }
   } catch (e) {
     return done({ ok: false, error: String((e as Error)?.message ?? e).slice(0, 300) });
@@ -143,6 +150,27 @@ function runCommand(command: string, env: SourceEnv) {
       resolve(parsePayload(String(stdout), 'the command output'));
     }),
   );
+}
+
+/**
+ * Does the site allow being framed? Reads the response headers like the browser would. Network trouble
+ * is not a refusal: the frame is shown anyway and the browser decides.
+ */
+export async function probeFrame(url: string): Promise<{ ok: boolean; reason?: string }> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8_000);
+  try {
+    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; agent36-mission-control)', Accept: 'text/html,*/*' }, signal: ctl.signal, redirect: 'follow' });
+    void r.body?.cancel().catch(() => undefined);
+    const headers: Record<string, string> = {};
+    r.headers.forEach((v, k) => (headers[k.toLowerCase()] = v));
+    if (r.status >= 400) return { ok: false, reason: `HTTP ${r.status}` };
+    return frameAllowed(headers);
+  } catch {
+    return { ok: true };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Pull one JSON object out of an agent's answer (bare, fenced, or surrounded by prose). */

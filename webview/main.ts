@@ -15,7 +15,8 @@ import { editLive, editSave, fillInput, fillPreview, fillPrompt, launchPrompt, o
 import { chime, hiddenSound, observeAgents, setCelebrateRedraw } from './celebrate';
 import { focusedWidget, isCodeFull, setCodeFull, setFocus, toggleFocus } from './codefocus';
 import { isEditing, resetLayout, syncLayout, toggleEdit, toggleWidget } from './layout';
-import { fillExample, submitAddWidget } from './widgets/custom';
+import { fillExample, pickPage, reloadFrame as reloadWidgetFrame, startAddWidget, submitAddWidget, urlInput, wizardAct } from './widgets/custom';
+import { boardShell, isBoard, renderBoard, syncBoard, toggleBoard } from './board';
 import { go as pvGo, isPreview, onPreviewMessage, previewShell, reloadFrame, renderPreview, scan as pvScan, setPreview } from './preview';
 
 const app = document.getElementById('app')!;
@@ -69,6 +70,7 @@ function shell() {
       </div>
       <div class="hud-actions" id="actions"></div>
     </header>
+    ${boardShell()}
     ${deckShell(CODE_CARD)}
     ${previewShell()}
     <div class="npop hidden" id="npop"><div class="npop-head" id="npop-head"></div><div id="npop-filters"></div><div class="npop-list" id="npop-list"></div></div>
@@ -136,22 +138,25 @@ function ensureWidgets(layout: string[]) {
 function renderHeader(s: MissionState) {
   setHtml('sub', `${esc(s.workspace)}${s.git.branch ? ` <span class="sep">//</span> <span class="branch">⎇ ${esc(s.git.branch)}</span>` : ''}`);
   const unread = s.inbox.filter((i) => !i.read).length;
+  const board = MODE === 'full' && isBoard();
+  const deck = MODE === 'full' && !board; // buttons that only make sense on the full dashboard
   setHtml(
     'actions',
     [
       cmd('<i class="codicon codicon-add"></i> Agent', 'agent36.newAgent', [], 'primary', 'Launch an agent (Ctrl+Alt+N)'),
-      MODE === 'full' ? `<button class="btn" data-pop="tools" id="t-tools" title="Open Claude Code, Copilot, Codex… beside the dashboard"><i class="codicon codicon-layout-sidebar-right"></i> Agents <i class="codicon codicon-chevron-down"></i></button>` : '',
-      MODE === 'full' ? cmd(s.agentMode ? '<i class="codicon codicon-layout"></i> Agent Mode: On' : '<i class="codicon codicon-layout"></i> Agent Mode', 'agent36.toggleAgentMode', [], s.agentMode ? 'on' : '', 'Dashboard · agent · terminal layout (Ctrl+Alt+A)') : '',
-      MODE === 'full' ? `<button class="btn ${ui.pv ? 'on' : ''}" data-pv="1" title="Preview your app while agents work (the browser takes the screen)"><i class="codicon codicon-browser"></i> Preview</button>` : '',
-      MODE === 'full' ? `<button class="btn icon ${isEditing() ? 'on' : ''}" data-layout-edit="${isEditing() ? '0' : '1'}" title="Customize layout: hide, show and move widgets"><i class="codicon codicon-layout-panel"></i></button>` : '',
+      deck ? `<button class="btn" data-pop="tools" id="t-tools" title="Open Claude Code, Copilot, Codex… beside the dashboard"><i class="codicon codicon-layout-sidebar-right"></i> Agents <i class="codicon codicon-chevron-down"></i></button>` : '',
+      deck ? cmd(s.agentMode ? '<i class="codicon codicon-layout"></i> Agent Mode: On' : '<i class="codicon codicon-layout"></i> Agent Mode', 'agent36.toggleAgentMode', [], s.agentMode ? 'on' : '', 'Dashboard · agent · terminal layout (Ctrl+Alt+A)') : '',
+      deck ? `<button class="btn ${ui.pv ? 'on' : ''}" data-pv="1" title="Preview your app while agents work (the browser takes the screen)"><i class="codicon codicon-browser"></i> Preview</button>` : '',
+      MODE === 'full' ? `<button class="btn ${board ? 'on' : ''}" data-board="1" title="${board ? 'Back to the full dashboard' : 'Sessions board: only how each session is doing (what the dashboard becomes beside a Claude tab)'}"><i class="codicon codicon-${board ? 'dashboard' : 'list-flat'}"></i> ${board ? 'Dashboard' : 'Sessions'}</button>` : '',
+      deck ? `<button class="btn icon ${isEditing() ? 'on' : ''}" data-layout-edit="${isEditing() ? '0' : '1'}" title="Customize layout: hide, show and move widgets"><i class="codicon codicon-layout-panel"></i></button>` : '',
       MODE === 'compact' ? cmd('<i class="codicon codicon-dashboard"></i> Mission Control', 'agent36.openDashboard', [], 'primary', 'Open the full dashboard (Ctrl+Alt+M)') : '',
       MODE === 'full'
         ? `<button class="btn icon bell" data-notif-pop="1" title="Notifications">${unread ? '<i class="codicon codicon-bell-dot"></i>' : '<i class="codicon codicon-bell"></i>'}${unread ? `<b class="bubble">${unread}</b>` : ''}</button>`
         : cmd(`${unread ? '<i class="codicon codicon-bell-dot"></i>' : '<i class="codicon codicon-bell"></i>'}${unread ? `<b class="bubble">${unread}</b>` : ''}`, 'agent36.openNotifications', [], 'icon bell', 'Notifications (Ctrl+Alt+I)'),
-      MODE === 'full' ? `<span class="swatches" title="Theme">${THEMES.map(([id, name]) => `<a class="sw sw-${id} ${s.theme === id ? 'on' : ''}" data-theme-set="${id}" title="${name}"></a>`).join('')}</span>` : '',
+      deck ? `<span class="swatches" title="Theme">${THEMES.map(([id, name]) => `<a class="sw sw-${id} ${s.theme === id ? 'on' : ''}" data-theme-set="${id}" title="${name}"></a>`).join('')}</span>` : '',
       MODE === 'full' ? `<button class="btn brk-btn" data-brk-open="1" title="Take a break (B)${s.nextBreakIn ? ` — next one suggested in ${s.nextBreakIn} min` : ''}"><i class="codicon codicon-coffee"></i> Break${s.nextBreakIn ? `<small>${s.nextBreakIn}m</small>` : ''}</button>` : cmd('<i class="codicon codicon-coffee"></i>', 'agent36.takeBreak', [], 'icon', 'Take a break'),
       cmd('<i class="codicon codicon-refresh"></i>', 'agent36.refresh', [], 'icon', 'Refresh everything'),
-      MODE === 'full' ? `<button class="btn icon" data-help="1" title="Keyboard shortcuts (?)"><i class="codicon codicon-question"></i></button>` : '',
+      deck ? `<button class="btn icon" data-help="1" title="Keyboard shortcuts (?)"><i class="codicon codicon-question"></i></button>` : '',
       cmd('<i class="codicon codicon-gear"></i>', 'agent36.openConfig', [], 'icon', 'Workspace config (.mission-control.json)'),
     ].join(''),
   );
@@ -216,6 +221,7 @@ function render(force = true) {
     return;
   }
   if (!document.getElementById(MODE === 'full' ? 'kpis' : 'grid')) shell();
+  if (MODE === 'full') syncBoard(); // the narrow panel shows the sessions board instead of the deck
   const sel = document.getElementById('cb-mode') as HTMLSelectElement | null;
   if (sel && !sel.dataset.init) {
     sel.dataset.init = '1';
@@ -223,11 +229,14 @@ function render(force = true) {
   }
   if (MODE === 'full') {
     renderHeader(S);
-    renderDeck(S, changed);
-    renderCode(S);
-    syncLayout(S.deckLayout);
-    renderPreview(S);
-    applyHeights();
+    if (isBoard()) renderBoard(S);
+    else {
+      renderDeck(S, changed);
+      renderCode(S);
+      syncLayout(S.deckLayout);
+      renderPreview(S);
+      applyHeights();
+    }
     if (!document.getElementById('npop')?.classList.contains('hidden')) renderNotifPop(S);
   } else {
     ensureWidgets(S.layout);
@@ -340,7 +349,7 @@ function tplAnchor(el: HTMLElement): HTMLElement {
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement | SVGElement>(
-    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-connect],[data-cn],[data-svc-edit],[data-svc-check],[data-svc-save],[data-svc-remove],[data-tpl-use],[data-tpl-edit],[data-tpl-dup],[data-tpl-new],[data-tpl-put],[data-tpl-launch],[data-tpl-save],[data-tpl-remove],[data-tpl-pick],[data-tpl-save-bar],[data-sound],[data-focus],[data-disk-rescan],[data-w-toggle],[data-layout-edit],[data-layout-reset],[data-pv],[data-pv-reload],[data-pv-auto],[data-pv-ext],[data-pv-exit],[data-pv-dev],[data-pv-go],[data-pv-scan],[data-cw-fix],[data-cw-open],[data-cw-approve],[data-cw-refresh],[data-cw-secret],[data-cw-copy],[data-cw-prompt],[data-aw-ex]',
+    '[data-cmd],[data-url],[data-file],[data-reveal],[data-term],[data-filter],[data-expand],[data-act],[data-inbox-op],[data-review],[data-toggle],[data-view],[data-tfilter],[data-ifilter],[data-setup-hide],[data-theme-set],[data-help],[data-snooze],[data-open-dash],[data-open-notifs],[data-fopen],[data-sel],[data-todo],[data-todo-agent],[data-todo-focus],[data-scroll],[data-notif-pop],[data-pop],[data-pop-close],[data-pick-session],[data-connect],[data-cn],[data-svc-edit],[data-svc-check],[data-svc-save],[data-svc-remove],[data-tpl-use],[data-tpl-edit],[data-tpl-dup],[data-tpl-new],[data-tpl-put],[data-tpl-launch],[data-tpl-save],[data-tpl-remove],[data-tpl-pick],[data-tpl-save-bar],[data-sound],[data-focus],[data-disk-rescan],[data-w-toggle],[data-layout-edit],[data-layout-reset],[data-board],[data-pv],[data-pv-reload],[data-pv-auto],[data-pv-ext],[data-pv-exit],[data-pv-dev],[data-pv-go],[data-pv-scan],[data-cw-fix],[data-cw-open],[data-cw-approve],[data-cw-refresh],[data-cw-secret],[data-cw-copy],[data-cw-prompt],[data-cw-reload],[data-cw-page],[data-aw-ex],[data-aw]',
   );
   // clicks outside a dropdown / popover close it
   const pop = document.getElementById('npop');
@@ -446,6 +455,10 @@ document.addEventListener('click', (e) => {
     resetHeights();
     resetLayout();
   }
+  else if (d.board) {
+    toggleBoard();
+    render();
+  }
   else if (d.pv) {
     setPreview(!isPreview());
     render();
@@ -482,8 +495,17 @@ document.addEventListener('click', (e) => {
   else if (d.pop) {
     // a popup opened from inside another popup (Agents menu → Add widget) anchors to the menu's button
     const inPop = (el as HTMLElement).closest('#dpop');
+    if (d.pop === 'addw') startAddWidget();
     if (S) openPop(d.pop, (inPop && document.getElementById('t-tools')) || (el as HTMLElement), S, !!inPop);
   }
+  else if (d.aw !== undefined) {
+    // the Add-widget wizard: kind → details → who; the popup is redrawn only when its step or error changed
+    const r = wizardAct(d.aw, d.v);
+    if (r === 'close') closePop();
+    else if (r === 'render' && S) renderPop(S);
+  }
+  else if (d.cwReload) reloadWidgetFrame(d.cwReload);
+  else if (d.cwPage && S) pickPage(d.cwPage, Number(d.i), S);
   // ───── custom widgets: everything goes to the extension by id; it owns the files and the secrets
   else if (d.cwFix) post({ type: 'widgets', op: 'fix', id: d.cwFix });
   else if (d.cwOpen) post({ type: 'widgets', op: 'open', id: d.cwOpen });
@@ -572,6 +594,7 @@ document.addEventListener('submit', (e) => {
   if (form.id === 'aw-form') {
     e.preventDefault();
     if (submitAddWidget()) closePop();
+    else if (S) renderPop(S);
     return;
   }
   if (form.id !== 'cmdbar') return;
@@ -589,6 +612,10 @@ document.addEventListener('submit', (e) => {
 let qTimer: ReturnType<typeof setTimeout> | undefined;
 document.addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
+  if (t.id === 'aw-url') {
+    urlInput(t);
+    return;
+  }
   if (t.id === 'cn-q' || t.id === 'cn-token') {
     connectInput(t);
     return;
@@ -715,6 +742,14 @@ function setVisible(panel: boolean) {
   } else stopTimers();
 }
 document.addEventListener('visibilitychange', () => setVisible(panelVisible));
+// the panel got narrower or wider: switch between the deck and the sessions board
+let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (MODE === 'full' && syncBoard()) render();
+  }, 150);
+});
 startTimers();
 // interacting with the Git card holds its current view
 for (const ev of ['pointerdown', 'wheel', 'keydown'])
