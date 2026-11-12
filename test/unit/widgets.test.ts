@@ -178,6 +178,15 @@ test('http map shapes any response without code', () => {
   assert.match(notArr.error, /did not point at an array/);
 });
 
+test('the exact spec the wizard writes for a browser app is valid (icons included)', () => {
+  // mirrors finish() in webview/widgets/custom.ts: a YouTube link and a plain site
+  for (const [url, icon] of [
+    ['https://www.youtube.com/embed/videoseries?list=PL123', 'play'],
+    ['https://docs.acme.dev/guide', 'browser'],
+  ])
+    ok({ $schema: 'agent36-widget/v1', id: 'focus-music', title: 'Focus music', icon, column: 'R', view: 'browser', source: { type: 'browser', url, height: 340 }, actions: [{ label: 'Open in browser', icon: 'link-external', url: 'https://www.youtube.com/watch?v=abc' }] }, 'focus-music');
+});
+
 test('browser apps: https pages inside the card, view and source must match, pages and height are capped', () => {
   ok({ ...base, view: 'browser', source: { type: 'browser', url: 'https://www.youtube.com/embed/videoseries?list=PL123', height: 320, pages: [{ label: 'Lo-fi', url: 'https://www.youtube.com/embed/videoseries?list=PL123' }] } });
   bad({ ...base, view: 'browser', source: { type: 'static', data: { url: 'https://x.dev' } } }, /browser view needs/);

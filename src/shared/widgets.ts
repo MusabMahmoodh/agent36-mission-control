@@ -32,6 +32,8 @@ export const WIDGET_ICONS = [
   'mail', 'mail-read', 'megaphone', 'mention', 'milestone', 'mortar-board', 'note', 'notebook', 'organization', 'package', 'person', 'pie-chart', 'pin', 'play', 'plug',
   'preview', 'project', 'pulse', 'question', 'radio-tower', 'repo', 'report', 'rocket', 'rss', 'search', 'server', 'server-process', 'shield', 'smiley', 'sparkle', 'star-full',
   'symbol-event', 'sync', 'table', 'tag', 'target', 'tasklist', 'telescope', 'terminal', 'thumbsup', 'tools', 'verified', 'versions', 'warning', 'watch', 'workspace-trusted', 'zap',
+  // browser apps and actions
+  'browser', 'copy', 'device-camera-video', 'link-external', 'music', 'open-preview', 'play-circle', 'window',
 ] as const;
 
 export const WIDGET_LIMITS = {
