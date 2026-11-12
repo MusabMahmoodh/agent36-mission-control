@@ -4,20 +4,22 @@ Add your own widgets to the dashboard by asking for them: *"I need my unread ema
 
 The design decision that makes this safe: **agents write a spec, not extension code.** A custom widget is a small JSON file that follows a strict, versioned schema, and the extension draws it with a generic renderer. The extension validates every file against rules enforced in code. Anything outside them is rejected and shown as an error card, never partly rendered. An update of the extension can't wipe your widgets, a bad widget can't break the dashboard, and nothing an agent writes can run inside the webview.
 
-## Three kinds of widget
+## Two kinds of widget
 
 | Kind | What it is | How it is made |
 |---|---|---|
-| **Browser app** | A website shown *inside* the card: a YouTube playlist, docs, a Grafana board, your own app. Tabs for several pages, reload, open in your browser. | The wizard writes the file itself, instantly. No agent, no usage. |
-| **Tool data** | Numbers or lists from an API, a CLI or a script: issues, builds, outdated packages, errors. | The wizard asks what to show, where the data comes from (API, CLI, connector), how fresh and how to show it; an agent wires it up. |
-| **Custom app** | Anything else, including email and calendar through your claude.ai connectors. | The agent **interviews you first**, one question at a time (what to show, where the data lives, how it should look, how fresh, what a click does, where it lives), agrees a 3-line plan, then builds. Untick "ask me first" to build straight away. |
+| **Launchers** | A card of buttons that open your apps beside VS Code (browser or desktop app). When a site allows framing, the page shows *inside* the card instead: YouTube and Spotify players, Figma, Loom, docs, your own or self-hosted apps. Tabs when several pages can be shown; reload; open in browser. | The wizard writes the file itself, instantly. No agent, no usage. |
+| **Apps** with live data | **Tool-backed**: the app exposes REST or a CLI (issues, builds, packages, errors, messages via a bot). **Custom**: anything else, built here, including email and calendar through your claude.ai connectors. | An agent. Tool-backed: the wizard asks what to show, where the data comes from, how fresh and how to show it. Custom: the agent **interviews you first**, one question at a time, agrees a 3-line plan, then builds (untick "ask me first" to build straight away). |
+
+Why no "the whole app inside the card" kind: most big apps (Gmail, Slack, Discord, GitHub, Jira, Notion, Teams, WhatsApp, X, LinkedIn, ChatGPT) send `X-Frame-Options` and refuse to be framed by anything, and the sign-in pages of Google, Microsoft and GitHub refuse too. That is the browser's rule, not ours. For those the honest shape is a launcher button plus live data through an API, a bot token or a connector. The wizard knows about 30 well-known apps and says up front what each can be; the same table is in the authoring guide.
 
 ## Adding one
 
 1. Open **Customize layout** (the layout button in the header) and click **+ Add widget**, or open the **Agents** menu, or run `Agent36: Add Custom Widget…`.
-2. Pick the kind. Fill in the step for it: a browser app wants a title and a page URL (YouTube watch, short and playlist links are turned into embed URLs; youtube.com's own pages can't be framed and the form says so); tool data wants what to show plus any API URL or command you already know; a custom app wants a description and what it may need.
-3. Choose where it lives (**this project** or **every project**) and, for agent-built widgets, which agent (Claude Code by default; Copilot if installed). A browser app is written right away; the others open the agent with the full authoring guide and your answers.
-4. The dashboard picks the file up the moment it is saved. A widget that runs a command or Claude Code asks you to **Allow** it once (again if the command or prompt changes). A browser app checks once an hour that the site still allows embedding; a refusal shows as a notice with **Open in browser** instead of a blank frame.
+2. **Launchers**: type one button per line, an app name (Discord, Slack, Jira…), a URL, or `Label | https://…`. **Check & add** probes every page: each one says *shows inside* or *opens outside*, with the reason and what live data would need. YouTube, Spotify, Loom, Figma and Miro links are turned into their embed URLs. Untick "show a page inside the card" to get buttons only.
+   **Apps**: a tool-backed app wants what to show plus any API URL or command you already know; a custom app wants a description and what it may need.
+3. Choose where it lives (**this project** or **every project**) and, for agent-built widgets, which agent (Claude Code by default; Copilot if installed). Launchers are written right away; apps open the agent with the full authoring guide and your answers.
+4. The dashboard picks the file up the moment it is saved. A widget that runs a command or Claude Code asks you to **Allow** it once (again if the command or prompt changes). A page shown inside is re-checked once an hour; a refusal shows as a notice with **Open in browser** instead of a blank frame.
 
 The same guide is saved as `AUTHORING.md` next to the widgets, so any agent can follow it later ("add a badge for overdue items to the meetings widget").
 
@@ -75,6 +77,7 @@ What a source returns, strictly (unknown keys are rejected):
 | `progress` | `{ "bars": [ { "label", "value", "max"? (100), "tone"? } ] }` | 20 |
 | `links` | `{ "links": [ { "label", "url", "icon"? } ] }` | 30 |
 | `text` | `{ "text": "plain text with line breaks" }` | 4000 chars |
+| `launchers` | same as `links`, drawn as big buttons | 30 |
 | `browser` | no data: the `browser` source is the content | |
 
 Any source may answer `{ "error": "Connect Gmail in Claude Code's /mcp first" }`; it is shown as a notice in the card rather than failing silently. `tone` is `ok | warn | bad | info | muted` and maps to the theme's colours; there are no custom colours or CSS.

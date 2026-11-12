@@ -536,12 +536,24 @@ body[data-mode="compact"] .fr .tcount, body[data-mode="compact"] .fr .time { dis
 
 /* ═════════════════════════ 0.4: break mode ═════════════════════════ */
 .brk-btn small { margin-left: 6px; font: 600 10px var(--mono); color: var(--dim); }
+.work-btn { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.work-btn small { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; }
+.work-btn small .codicon { font-size: 11px; }
+.bp-work { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px; border-radius: 10px; border: 1px dashed var(--line-strong); font-size: 12px; color: var(--text2); }
+.bp-work.on { border-style: solid; background: rgba(var(--a1), 0.06); display: grid; grid-template-columns: 1fr auto; }
+.bp-work.on .bp-wk-clock:nth-child(2) { grid-column: 1; }
+.bp-work.on > .btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.bp-wk-clock { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.bp-wk-clock .codicon { color: var(--cyan); align-self: center; }
+.bp-wk-clock b { font: 700 16px var(--mono); color: var(--strong); font-variant-numeric: tabular-nums; }
+.bp-wk-clock span { font-size: 11px; color: var(--dim); }
 .brk-pop { position: fixed; top: 58px; right: 18px; z-index: 60; width: 340px; padding: 14px; border-radius: 14px; border: 1px solid var(--line-strong); background: rgba(var(--deep), 0.94); backdrop-filter: blur(14px); box-shadow: 0 20px 60px rgba(var(--shadow-rgb), 0.55), 0 0 0 1px rgba(var(--a1), 0.08); display: grid; gap: 8px; animation: popin 0.16s ease-out; }
 .brk-pop.hidden { display: none; }
 @keyframes popin { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
 .bp-h { font-weight: 700; color: var(--strong); display: flex; gap: 8px; align-items: baseline; }
 .bp-h .dim { font-weight: 400; font-size: 11px; }
 .bp-l { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); margin-top: 4px; }
+.bp-l span { letter-spacing: 0; text-transform: none; font-size: 10.5px; }
 .bp-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .chip { border: 1px solid var(--line-strong); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--text2); cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
 .chip:hover { border-color: var(--cyan); color: var(--strong); }

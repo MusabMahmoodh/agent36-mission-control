@@ -94,6 +94,12 @@ body[data-theme='vscode'] .bubble,
 body[data-theme='vscode'] .nbub { background: var(--vscode-activityBarBadge-background, var(--vscode-badge-background)); color: var(--vscode-activityBarBadge-foreground, var(--vscode-badge-foreground)); font-family: var(--sans); }
 body[data-theme='vscode'] .swatches { border-color: transparent; height: 26px; }
 body[data-theme='vscode'] .brk-btn small { color: var(--vscode-descriptionForeground); font-family: var(--sans); }
+body[data-theme='vscode'] .work-btn, body[data-theme='vscode'] .bp-wk-clock b { font-family: var(--vscode-editor-font-family, var(--mono)); }
+body[data-theme='vscode'] .work-btn small { color: inherit; opacity: 0.8; }
+body[data-theme='vscode'] .bp-work { border-color: var(--vscode-widget-border, var(--vscode-panel-border)); }
+body[data-theme='vscode'] .bp-work.on { background: var(--vscode-editorWidget-background); }
+body[data-theme='vscode'] .bp-wk-clock .codicon { color: var(--vscode-textLink-foreground); }
+body[data-theme='vscode'] .bp-wk-clock b { color: var(--vscode-foreground); }
 body[data-theme='vscode'] .sw-vscode { background: conic-gradient(var(--vscode-textLink-foreground) 0 50%, var(--vscode-editor-foreground) 50% 100%); }
 
 /* inputs */

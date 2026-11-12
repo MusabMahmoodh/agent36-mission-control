@@ -11,15 +11,18 @@
 export const WIDGET_SCHEMA = 'agent36-widget/v1';
 export const WIDGET_FILE_RE = /^([a-z0-9][a-z0-9-]{0,39})\.widget\.json$/;
 
-export const WIDGET_VIEWS = ['list', 'stats', 'table', 'progress', 'links', 'text', 'browser'] as const;
+export const WIDGET_VIEWS = ['list', 'stats', 'table', 'progress', 'links', 'launchers', 'text', 'browser'] as const;
 export type WidgetView = (typeof WIDGET_VIEWS)[number];
 export const WIDGET_TONES = ['ok', 'warn', 'bad', 'info', 'muted'] as const;
 export type WidgetTone = (typeof WIDGET_TONES)[number];
 export const WIDGET_COLUMNS = ['L', 'C', 'R'] as const;
 export type WidgetColumn = (typeof WIDGET_COLUMNS)[number];
 export const WIDGET_SOURCES = ['command', 'http', 'file', 'agent', 'static', 'browser'] as const;
-/** The three kinds of widget the "Add a widget" wizard offers; the agent prompt and the form depend on it. */
-export const WIDGET_KINDS = ['browser', 'tool', 'custom'] as const;
+/**
+ * What the "Add a widget" wizard offers: launchers (buttons that open apps, optionally the page inside the
+ * card) and apps with live data, either tool-backed (REST / CLI) or custom (built with an agent).
+ */
+export const WIDGET_KINDS = ['launchers', 'tool', 'custom'] as const;
 export type WidgetKind = (typeof WIDGET_KINDS)[number];
 export type WidgetSourceType = (typeof WIDGET_SOURCES)[number];
 
@@ -141,7 +144,7 @@ export type WidgetData =
   | { kind: 'stats'; stats: WidgetStat[] }
   | { kind: 'table'; columns: string[]; rows: string[][] }
   | { kind: 'progress'; bars: WidgetBar[] }
-  | { kind: 'links'; links: WidgetLink[] }
+  | { kind: 'links' | 'launchers'; links: WidgetLink[] }
   | { kind: 'text'; text: string }
   | { kind: 'browser'; url: string; pages: { label: string; url: string }[]; height: number }
   /** a soft error from the source itself ("Connect Gmail in /mcp first"), shown as a notice */
@@ -558,7 +561,8 @@ export function validateData(view: WidgetView, raw: unknown): WidgetResult<Widge
       }
       return { ok: true, value: { kind: 'progress', bars } };
     }
-    case 'links': {
+    case 'links':
+    case 'launchers': {
       const e = checkKeys(raw, ['links!'], c);
       if (e) return fail(e);
       if (!Array.isArray(raw.links)) return fail('links must be an array');
@@ -573,7 +577,7 @@ export function validateData(view: WidgetView, raw: unknown): WidgetResult<Widge
         if (se) return fail(se);
         links.push({ label: o.label as string, url: o.url as string, icon: o.icon as string | undefined });
       }
-      return { ok: true, value: { kind: 'links', links } };
+      return { ok: true, value: { kind: view, links } };
     }
     case 'text': {
       const e = checkKeys(raw, ['text!'], c) ?? checkStr(raw.text, { path: 'text' }, WIDGET_LIMITS.text, { allowEmpty: true });

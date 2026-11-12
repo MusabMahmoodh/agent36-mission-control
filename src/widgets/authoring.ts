@@ -1,4 +1,5 @@
 import { WIDGET_ICONS, WIDGET_LIMITS, type WidgetKind } from '../shared/widgets';
+import { KNOWN_APPS } from '../shared/apps';
 
 /**
  * The authoring guide an agent follows to build a custom widget. It is saved as AUTHORING.md next to the
@@ -36,16 +37,26 @@ Anything outside the rules below is rejected and shown as an error card, so foll
 
 The dashboard watches both folders and reloads a widget the moment its file changes.
 
-## Three kinds of widget
+## Two kinds of widget
 
-1. **Browser app**: a website shown *inside* the card (\`"view": "browser"\` + a \`browser\` source). YouTube, docs, a dashboard,
-   the user's own app. The page must allow embedding: YouTube needs \`https://www.youtube.com/embed/<videoId>\` or
-   \`https://www.youtube.com/embed/videoseries?list=<playlistId>\` (youtube.com's normal pages refuse frames); many sites send
-   X-Frame-Options and can't be embedded, and the extension checks that and says so in the card. Never build a browser app as a
-   \`links\` widget: links open outside VS Code, which is not what the user asked for.
-2. **Tool data**: numbers or lists from an API (\`http\` + \`map\`), a CLI or a script (\`command\`), a file, or a claude.ai connector
-   through Claude (\`agent\`). Shown as list, stats, table, progress, links or text.
-3. **Custom app**: anything else. **Interview the user first** (see "Custom apps" below), agree a short plan, then build it from the same parts.
+1. **Launchers**: a card of buttons that open apps or pages beside VS Code (\`"view": "launchers"\` with a \`static\` source whose data is
+   \`{ "links": [ { "label", "url", "icon"? } ] }\`). When a site allows framing, the page can be shown *inside* the card instead
+   (\`"view": "browser"\` + a \`browser\` source). Most big apps (Gmail, Slack, Discord, GitHub, Jira, Notion, Teams) send X-Frame-Options
+   and **cannot** be framed; the extension checks and shows a notice instead of a blank frame. Some have an embeddable variant (see
+   the table below): YouTube and Spotify players, Figma and Loom embeds, Discord's server widget, Google Calendar for public calendars.
+   For anything that can't be framed, give the user a launcher button, and offer live data as an app (next point).
+2. **Apps**: cards with live data.
+   - **Tool-backed**: the app exposes REST or a CLI: \`http\` + \`map\` (secrets by name), or a \`command\` with a small script.
+   - **Custom**: built here from the same parts, plus claude.ai connectors through Claude (\`agent\`). **Interview the user first**
+     (see "Custom apps" below), agree a short plan, then build.
+
+### Well-known apps: what each can be here
+
+| App | Inside the card? | Live data |
+|---|---|---|
+${KNOWN_APPS.map((a) => `| ${a.name} | ${a.embed ? `${a.embed.what}: \`${a.embed.example}\`` : 'no (blocks frames); launcher only'} | ${a.data === 'none' ? '—' : a.dataHint ?? a.data} |`).join('\n')}
+
+Localhost dev servers and self-hosted tools you control usually allow framing (or can be configured to).
 
 ## The file
 
@@ -90,6 +101,7 @@ for a list (\`"$"\` = the response itself), \`"map": { "stats": [ { "label": "Op
 - \`progress\`: \`{ "bars": [ { "label", "value": number, "max"?: number (default 100), "tone"? } ] }\` — max ${WIDGET_LIMITS.bars}
 - \`links\`: \`{ "links": [ { "label", "url" (https), "icon"? } ] }\` — max ${WIDGET_LIMITS.links}
 - \`text\`: \`{ "text": "plain text, line breaks allowed" }\` — max ${WIDGET_LIMITS.text} chars
+- \`launchers\`: same as \`links\`, drawn as big buttons (an app launcher card)
 - \`browser\`: no data; the \`browser\` source *is* the content
 - Any source may answer \`{ "error": "Connect Gmail in Claude Code's /mcp first" }\`: shown as a notice in the card instead of failing silently.
 
@@ -199,13 +211,15 @@ export function authoringPrompt(ask: string, scope: 'project' | 'user', p: Autho
     .map(([k, v]) => `- ${k}: ${v.trim()}`)
     .join('\n');
   let head: string;
-  if (kind === 'browser')
-    head = `Add a **browser app** widget to my Mission Control dashboard: a website shown inside the card. It should show: **${ask.trim()}**
+  if (kind === 'launchers')
+    head = `Add a **launchers** widget to my Mission Control dashboard: buttons that open apps or pages beside VS Code, and, where a site allows
+framing, the page inside the card. What I want: **${ask.trim()}**
 ${known ? `\nWhat I already answered:\n${known}\n` : ''}
-${where} Use \`"view": "browser"\` with a \`browser\` source. The page must allow embedding: for YouTube use an /embed URL (video, or
-videoseries?list= for a playlist), and if a site can't be embedded tell me instead of making a links widget. Validate before you finish.`;
+${where} Use \`"view": "launchers"\` (static links) or, for a page that allows embedding, \`"view": "browser"\` with a \`browser\` source (YouTube
+needs an /embed URL). Check the "Well-known apps" table: if an app can't be framed, keep it as a launcher button and tell me how its live data
+could come in as an app. Validate before you finish.`;
   else if (kind === 'tool')
-    head = `Add a **tool data** widget to my Mission Control dashboard. It should show: **${ask.trim()}**
+    head = `Add a **tool-backed app** widget to my Mission Control dashboard. It should show: **${ask.trim()}**
 ${known ? `\nWhat I already answered:\n${known}\n` : ''}
 ${where} Pick the source that fits: \`http\` + \`map\` for an API (secrets by name only), a \`command\` with a small script for a CLI or anything
 local (repo, npm, git, files), an \`agent\` source when the data lives in my email, calendar or another claude.ai connector. Choose the view

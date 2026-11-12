@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { BreakFx, BreakState, DirListing, Health, ServiceConfig, ServiceState, TodoItem } from './shared/types';
+import type { BreakFx, BreakState, DirListing, Health, ServiceConfig, ServiceState, TodoItem, WorkSession } from './shared/types';
 import { dirKey } from './shared/types';
 import type { DeployTarget, FileActivity, InboxAction, InboxItem, MissionState, WebviewMessage } from './shared/types';
 import { Inbox } from './inbox';
@@ -58,6 +58,8 @@ class Controller implements vscode.Disposable {
   private breakItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 999);
   private breakTimer?: NodeJS.Timeout;
   private breakTick?: NodeJS.Timeout;
+  private workTimer?: NodeJS.Timeout;
+  private workTick?: NodeJS.Timeout;
   private breakMaximized = false;
   private focusSince = Date.now();
   private reminding = false;
@@ -99,6 +101,7 @@ class Controller implements vscode.Disposable {
       snoozedUntil: ctx.workspaceState.get<number>('agent36.snoozedUntil', 0),
       nextBreakIn: 0,
       breakEvery: Math.max(0, vscode.workspace.getConfiguration('agent36').get<number>('break.remindEvery', 50)),
+      breakMinutes: vscode.workspace.getConfiguration('agent36').get<number>('break.minutes', 5),
       sound: vscode.workspace.getConfiguration('agent36').get<boolean>('sound', true),
       deckLayout: ctx.globalState.get('agent36.deckLayout') ?? null,
       previewUrl: ctx.workspaceState.get<string>('agent36.previewUrl'),
@@ -154,6 +157,9 @@ class Controller implements vscode.Disposable {
     reg('agent36.takeBreak', (minutes?: number, fx?: string) => this.takeBreak(minutes, fx));
     reg('agent36.endBreak', () => this.endBreak(false));
     reg('agent36.extendBreak', (minutes?: number) => this.extendBreak(minutes ?? 5));
+    reg('agent36.startWork', () => this.startWork());
+    reg('agent36.stopWork', () => this.stopWork());
+    reg('agent36.toggleWork', () => (this.state.work ? this.stopWork() : this.startWork()));
     reg('agent36.openSession', (id?: string) => this.openClaudeSession(id));
     reg('agent36.markAllRead', () => {
       this.inbox.op('readAll');
@@ -216,6 +222,9 @@ class Controller implements vscode.Disposable {
     this.breakItem.show();
     const saved = this.ctx.workspaceState.get<BreakState>('agent36.break');
     if (saved && saved.until > Date.now()) this.beginBreak(saved, false);
+    const work = this.ctx.workspaceState.get<WorkSession>('agent36.work');
+    if (work && Date.now() - work.since < 12 * 3600_000) this.resumeWork(work);
+    else if (work) void this.ctx.workspaceState.update('agent36.work', undefined);
     this.updateBreakItem();
 
     this.status.command = 'agent36.menu';
@@ -310,6 +319,8 @@ class Controller implements vscode.Disposable {
     this.breakItem.dispose();
     if (this.breakTimer) clearTimeout(this.breakTimer);
     if (this.breakTick) clearInterval(this.breakTick);
+    if (this.workTimer) clearTimeout(this.workTimer);
+    if (this.workTick) clearInterval(this.workTick);
     this.emitter.dispose();
     this.out.dispose();
   }
@@ -374,7 +385,9 @@ class Controller implements vscode.Disposable {
     this.state.layout = this.cfg.layout;
     this.state.templates = this.tpl.all();
     this.state.breakEvery = this.breakEvery();
+    this.state.breakMinutes = vscode.workspace.getConfiguration('agent36').get<number>('break.minutes', 5);
     this.state.sound = vscode.workspace.getConfiguration('agent36').get<boolean>('sound', true);
+    this.armWorkTimer();
     this.fire();
     void this.refreshRemote();
   }
@@ -1241,6 +1254,9 @@ class Controller implements vscode.Disposable {
       { label: s.agentMode ? '$(layout) Exit Agent Mode' : '$(layout) Enter Agent Mode', description: 'Ctrl+Alt+A', cmd: 'agent36.toggleAgentMode' },
       { label: '', kind: vscode.QuickPickItemKind.Separator },
       { label: s.breakTime ? '$(coffee) End break' : '$(coffee) Take a break…', description: s.breakTime ? 'back to work' : 'agents keep working', cmd: s.breakTime ? 'agent36.endBreak' : 'agent36.takeBreak' },
+      s.work
+        ? { label: '$(debug-stop) Stop work session', description: `${this.workSummary(s.work)} · ${s.breakEvery ? `next break in ${this.state.nextBreakIn} min` : 'no automatic breaks'}`, cmd: 'agent36.stopWork' }
+        : { label: '$(play) Start work session', description: s.breakEvery ? `a ${vscode.workspace.getConfiguration('agent36').get<number>('break.minutes', 5)}-min break every ${s.breakEvery} min, automatically` : 'timer only: set a break interval first', cmd: 'agent36.startWork' },
       { label: '$(symbol-color) Select theme…', description: s.theme, cmd: 'agent36.selectTheme' },
       { label: snoozed ? '$(bell) Resume notifications' : '$(bell-slash) Snooze notifications…', cmd: 'agent36.snooze' },
       { label: '$(refresh) Refresh everything', cmd: 'agent36.refresh' },
@@ -1381,7 +1397,7 @@ class Controller implements vscode.Disposable {
   }
 
   // ─────────────────────────────────────────── breaks
-  private async takeBreak(minutes?: number, fx?: string) {
+  private async takeBreak(minutes?: number, fx?: string, auto = false) {
     const cfg = vscode.workspace.getConfiguration('agent36');
     if (this.state.breakTime) return this.endBreak(false);
     if (minutes === undefined) {
@@ -1401,12 +1417,13 @@ class Controller implements vscode.Disposable {
     const want = fx ?? cfg.get<string>('break.animation', 'random');
     const chosen = (FX as string[]).includes(want) ? (want as BreakFx) : FX[Math.floor(Math.random() * FX.length)];
     const now = Date.now();
-    this.beginBreak({ startedAt: now, until: now + minutes * 60_000, minutes, fx: chosen }, true);
+    this.beginBreak({ startedAt: now, until: now + minutes * 60_000, minutes, fx: chosen, auto: auto || undefined }, true);
   }
 
   private beginBreak(b: BreakState, fresh: boolean) {
     this.state.breakTime = b;
     void this.ctx.workspaceState.update('agent36.break', b);
+    if (this.workTimer) clearTimeout(this.workTimer); // the next one is armed when this break ends
     this.armBreakTimer();
     if (this.breakTick) clearInterval(this.breakTick);
     this.breakTick = setInterval(() => this.updateBreakItem(), 1000);
@@ -1455,16 +1472,96 @@ class Controller implements vscode.Disposable {
       this.breakMaximized = false;
       void vscode.commands.executeCommand('workbench.action.toggleMaximizeEditorGroup').then(undefined, () => undefined);
     }
-    this.focusSince = Date.now();
+    const now = Date.now();
+    this.focusSince = now;
     this.reminding = false;
+    const w = this.state.work;
+    if (w) {
+      // the break counts for the session; a new stretch of focus starts now
+      this.state.work = { ...w, since: now, breakMs: w.breakMs + Math.max(0, now - b.startedAt), breaks: w.breaks + 1 };
+      void this.ctx.workspaceState.update('agent36.work', this.state.work);
+      this.armWorkTimer();
+    }
     this.updateBreakItem();
     this.fire();
     if (timeUp) {
       const missed = this.state.inbox.filter((i) => Date.parse(i.ts) >= b.startedAt).length;
       const waiting = this.state.agents.sessions.filter((x) => x.status === 'waiting').length;
-      const bits = [missed ? `${missed} new notification${missed > 1 ? 's' : ''}` : 'nothing new', waiting ? `${waiting} agent${waiting > 1 ? 's' : ''} need you` : ''].filter(Boolean);
+      const every = this.breakEvery();
+      const bits = [missed ? `${missed} new notification${missed > 1 ? 's' : ''}` : 'nothing new', waiting ? `${waiting} agent${waiting > 1 ? 's' : ''} need you` : '', w && every ? `next break in ${every} min` : ''].filter(Boolean);
       void vscode.window.showInformationMessage(`☕ Break's over — ${bits.join(' · ')}.`, 'Open Mission Control').then((p) => p && this.openDashboard());
     }
+  }
+
+  // ─────────────────────────────────────────── work sessions
+  /** Start the clock: from now on a break starts by itself every `break.remindEvery` minutes of focus. */
+  private startWork() {
+    if (this.state.work) return;
+    const now = Date.now();
+    this.resumeWork({ startedAt: now, since: now, breakMs: 0, breaks: 0 });
+    this.reminding = false;
+    this.fire();
+    const every = this.breakEvery();
+    const len = vscode.workspace.getConfiguration('agent36').get<number>('break.minutes', 5);
+    if (every) vscode.window.setStatusBarMessage(`$(play) Work session started — a ${len}-minute break every ${every} minutes, automatically.`, 6000);
+    else
+      void vscode.window
+        .showWarningMessage('Work session started, but automatic breaks are off (break interval is 0). The timer still runs.', 'Set interval')
+        .then((p) => p && vscode.commands.executeCommand('workbench.action.openSettings', 'agent36.break.remindEvery'));
+    this.log(`work session started (break every ${every} min)`);
+  }
+
+  /** Adopt a session (new or restored): the focus clock follows it and the auto-break timer is armed. */
+  private resumeWork(w: WorkSession) {
+    this.state.work = w;
+    this.focusSince = w.since;
+    void this.ctx.workspaceState.update('agent36.work', w);
+    this.armWorkTimer();
+    if (this.workTick) clearInterval(this.workTick);
+    this.workTick = setInterval(() => this.updateBreakItem(), 1000);
+    this.updateBreakItem();
+  }
+
+  private stopWork() {
+    const w = this.state.work;
+    if (!w) return;
+    const summary = this.workSummary(w);
+    this.state.work = undefined;
+    void this.ctx.workspaceState.update('agent36.work', undefined);
+    if (this.workTimer) clearTimeout(this.workTimer);
+    if (this.workTick) clearInterval(this.workTick);
+    this.workTimer = this.workTick = undefined;
+    this.focusSince = Date.now(); // an ongoing break keeps running; reminders start a fresh count afterwards
+    this.updateBreakItem();
+    this.fire();
+    this.log(`work session stopped: ${summary}`);
+    vscode.window.setStatusBarMessage(`$(check) Work session: ${summary}.`, 6000);
+  }
+
+  /** "1h 05m worked · 2 breaks" */
+  private workSummary(w: WorkSession) {
+    const onBreak = this.state.breakTime ? Date.now() - this.state.breakTime.startedAt : 0;
+    const ms = Math.max(0, Date.now() - w.startedAt - w.breakMs - onBreak);
+    const m = Math.round(ms / 60_000);
+    const worked = m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m} min`;
+    return `${worked} worked · ${w.breaks} break${w.breaks === 1 ? '' : 's'}`;
+  }
+
+  /** Exact moment of the next automatic break; a no-op outside a work session, while on a break or with the interval off. */
+  private armWorkTimer() {
+    if (this.workTimer) clearTimeout(this.workTimer);
+    this.workTimer = undefined;
+    const w = this.state.work;
+    const every = this.breakEvery();
+    if (!w || !every || this.state.breakTime) return;
+    this.workTimer = setTimeout(() => this.autoBreak(), Math.max(0, w.since + every * 60_000 - Date.now()));
+  }
+
+  private autoBreak() {
+    if (!this.state.work || this.state.breakTime) return;
+    const len = vscode.workspace.getConfiguration('agent36').get<number>('break.minutes', 5);
+    this.log(`automatic break: ${this.breakEvery()} min of focus`);
+    void this.takeBreak(len, undefined, true);
   }
 
   /**
@@ -1532,6 +1629,7 @@ class Controller implements vscode.Disposable {
     const every = this.breakEvery();
     if (!every || this.state.breakTime || this.reminding) return;
     if (Date.now() - this.focusSince < every * 60_000) return;
+    if (this.state.work) return this.autoBreak(); // safety net: the exact timer normally fires first
     this.reminding = true;
     const def = vscode.workspace.getConfiguration('agent36').get<number>('break.minutes', 5);
     void vscode.window
@@ -1559,10 +1657,22 @@ class Controller implements vscode.Disposable {
     }
     const next = every ? Math.max(0, Math.ceil(every - (Date.now() - this.focusSince) / 60_000)) : 0;
     this.state.nextBreakIn = next;
-    this.breakItem.text = every ? `$(coffee) ${next}m` : '$(coffee)';
-    this.breakItem.tooltip = every ? `Next break suggested in ${next} min — click to take one now` : 'Take a break';
     this.breakItem.command = 'agent36.takeBreak';
     this.breakItem.backgroundColor = undefined;
+    const w = this.state.work;
+    if (w) {
+      // working: time on the session and a live countdown to the automatic break
+      const worked = Math.max(0, Math.floor((Date.now() - w.startedAt - w.breakMs) / 1000));
+      const h = Math.floor(worked / 3600);
+      const workedTxt = `${h ? `${h}:` : ''}${String(Math.floor((worked % 3600) / 60)).padStart(h ? 2 : 1, '0')}:${String(worked % 60).padStart(2, '0')}`;
+      const left = every ? Math.max(0, Math.ceil((this.focusSince + every * 60_000 - Date.now()) / 1000)) : 0;
+      const leftTxt = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      this.breakItem.text = every ? `$(watch) ${workedTxt}  $(coffee) ${leftTxt}` : `$(watch) ${workedTxt}`;
+      this.breakItem.tooltip = `Work session: ${this.workSummary(w)}${every ? ` — automatic break in ${leftTxt}` : ''}. Click to take a break now; "Agent36: Stop Work Session" ends the session.`;
+      return;
+    }
+    this.breakItem.text = every ? `$(coffee) ${next}m` : '$(coffee)';
+    this.breakItem.tooltip = every ? `Next break suggested in ${next} min — click to take one now` : 'Take a break';
   }
 
   // ─────────────────────────────────────────── UI glue
@@ -1627,7 +1737,15 @@ class Controller implements vscode.Disposable {
         const v = Math.max(m.key === 'break.minutes' ? 1 : 0, Math.min(m.key === 'break.minutes' ? 240 : 600, Math.round(Number(m.value) || 0)));
         void vscode.workspace.getConfiguration('agent36').update(m.key, v, vscode.ConfigurationTarget.Global).then(() => {
           this.state.breakEvery = this.breakEvery();
-          if (m.key === 'break.remindEvery') this.focusSince = Date.now();
+          this.state.breakMinutes = vscode.workspace.getConfiguration('agent36').get<number>('break.minutes', 5);
+          if (m.key === 'break.remindEvery') {
+            this.focusSince = Date.now();
+            if (this.state.work) {
+              this.state.work = { ...this.state.work, since: this.focusSince };
+              void this.ctx.workspaceState.update('agent36.work', this.state.work);
+            }
+          }
+          this.armWorkTimer();
           this.updateBreakItem();
           this.fire();
         });
@@ -1719,6 +1837,10 @@ class Controller implements vscode.Disposable {
         else if (m.op === 'extend') this.extendBreak(m.minutes ?? 5);
         else this.endBreak(false);
         return;
+      case 'work':
+        if (m.op === 'start') this.startWork();
+        else this.stopWork();
+        return;
       case 'widgets': {
         const w = this.widgets;
         if (!w) return;
@@ -1728,6 +1850,7 @@ class Controller implements vscode.Disposable {
             this.log(`create widget: ${r.message}`);
             void (r.ok ? vscode.window.setStatusBarMessage(`$(check) ${r.message}`, 4000) : vscode.window.showErrorMessage(`Widget not added: ${r.message}`));
           });
+        else if (m.op === 'probe') void w.probe(m.urls).then((results) => reply({ type: 'widgetProbe', key: m.key, results }));
         else if (m.op === 'secret') void w.setSecret(m.name);
         else if (m.op === 'copy') void vscode.env.clipboard.writeText(String(m.text).slice(0, 4000));
         else if (m.op === 'approve') void w.approve(m.id);

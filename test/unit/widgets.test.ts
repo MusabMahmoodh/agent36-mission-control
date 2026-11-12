@@ -199,6 +199,23 @@ test('browser apps: https pages inside the card, view and source must match, pag
   assert.ok(d.ok && d.value.kind === 'browser' && d.value.height === 340 && d.value.pages.length === 0);
 });
 
+test('launchers view: same contract as links; the app catalog recognises URLs and names and knows embed variants', async () => {
+  const d = validateData('launchers', { links: [{ label: 'Discord', url: 'https://discord.com/app', icon: 'comment-discussion' }] });
+  assert.ok(d.ok && d.value.kind === 'launchers');
+  const { appEmbedUrl, matchApp, KNOWN_APPS } = await import('../../src/shared/apps');
+  const { WIDGET_ICONS } = await import('../../src/shared/widgets');
+  for (const a of KNOWN_APPS) assert.ok((WIDGET_ICONS as readonly string[]).includes(a.icon), `${a.id} icon ${a.icon} must be allowed`);
+  assert.equal(matchApp('https://discord.com/channels/1/2')?.id, 'discord');
+  assert.equal(matchApp('https://acme.atlassian.net/browse/X-1')?.id, 'jira');
+  assert.equal(matchApp('my discord dms')?.id, 'discord');
+  assert.equal(matchApp('https://example.com'), undefined);
+  assert.equal(appEmbedUrl('https://open.spotify.com/playlist/37i9dQZF1DX8NTLI2TtZa6?si=x').url, 'https://open.spotify.com/embed/playlist/37i9dQZF1DX8NTLI2TtZa6');
+  assert.equal(appEmbedUrl('https://www.loom.com/share/abc123def').url, 'https://www.loom.com/embed/abc123def');
+  assert.match(appEmbedUrl('https://www.figma.com/design/KEY/Name?node-id=1').url, /^https:\/\/www\.figma\.com\/embed\?embed_host=agent36&url=/);
+  assert.equal(appEmbedUrl('https://www.youtube.com/watch?v=jfKfPfyJRdk').url, 'https://www.youtube.com/embed/jfKfPfyJRdk');
+  assert.equal(appEmbedUrl('https://github.com/a/b').changed, false);
+});
+
 test('browser apps: YouTube links become embed URLs; framing refusals are read from headers', () => {
   assert.equal(embedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ').url, 'https://www.youtube.com/embed/dQw4w9WgXcQ');
   assert.equal(embedUrl('https://youtu.be/dQw4w9WgXcQ?list=PLabc').url, 'https://www.youtube.com/embed/dQw4w9WgXcQ?list=PLabc');

@@ -95,6 +95,8 @@ The Codebase card opens on a **file tree** of every tracked file, loaded folder 
 
 Agents don't get tired; you do. Hit **☕ Break**, pick a length and an exit effect, and watch your dashboard **fall into a black hole**, **shatter like glass**, or **jump to hyperspace**. A calm countdown takes over while your agents keep working, pop-ups are held, and when you're back everything reassembles with a *"while you were away"* summary. Optional reminders every 50 minutes.
 
+Or press **▶ Start work** (or <kbd>W</kbd>) and let the rhythm run itself: the header and the status bar show how long you have worked and a countdown to the next break, and when it reaches zero the break starts on its own, every `agent36.break.remindEvery` minutes (default 50) for `agent36.break.minutes` (default 5). **Stop work** ends the session with a summary of time worked and breaks taken.
+
 <p align="center"><img src="docs/assets/break-blackhole.gif" width="49%" alt="Black hole break effect" /> <img src="docs/assets/break-shatter.gif" width="49%" alt="Shatter break effect" /></p>
 
 ### ✦ Command bar

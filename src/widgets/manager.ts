@@ -3,7 +3,18 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { parseSpec, secretNames, sourceKey, sourceLabel, WIDGET_DEFAULT_EVERY, WIDGET_FILE_RE, WIDGET_LIMITS, type WidgetData, type WidgetKind, type WidgetSpec, type WidgetState } from '../shared/widgets';
-import { findClaudeBin, runSource, type SourceOutcome } from './sources';
+import { findClaudeBin, probeFrame, runSource, type SourceOutcome } from './sources';
+import { appAdvice, appEmbedUrl } from '../shared/apps';
+
+export interface ProbeResult {
+  url: string;
+  /** the embeddable form that was probed (YouTube /embed, Spotify player, …) */
+  embed: string;
+  ok: boolean;
+  reason?: string;
+  note?: string;
+  app?: { id: string; name: string; icon: string; advice: string };
+}
 import { authoringDoc, authoringPrompt, fixPrompt, type AuthoringPaths } from './authoring';
 import { readEnv } from '../workspace/services';
 import { errMsg } from '../util';
@@ -273,7 +284,7 @@ export class WidgetManager implements vscode.Disposable {
     if (!r) return { ok: false, message: `${w.id}: did not run (workspace not trusted).` };
     if (!r.ok) return { ok: false, message: `${w.id}: ${r.error}` };
     const d = r.data;
-    const n = d.kind === 'list' ? `${d.items.length} items` : d.kind === 'stats' ? `${d.stats.length} stats` : d.kind === 'table' ? `${d.rows.length} rows` : d.kind === 'progress' ? `${d.bars.length} bars` : d.kind === 'links' ? `${d.links.length} links` : d.kind === 'text' ? `${d.text.length} chars` : d.kind === 'browser' ? `${d.url} can be embedded` : `notice: ${d.message}`;
+    const n = 'items' in d ? `${d.items.length} items` : 'stats' in d ? `${d.stats.length} stats` : 'rows' in d ? `${d.rows.length} rows` : 'bars' in d ? `${d.bars.length} bars` : 'links' in d ? `${d.links.length} links` : 'text' in d ? `${d.text.length} chars` : 'url' in d ? `${d.url} can be embedded` : `notice: ${d.message}`;
     return { ok: d.kind !== 'error', message: `${w.id}: valid, ${n} in ${r.ms} ms.` };
   }
 
@@ -366,6 +377,18 @@ export class WidgetManager implements vscode.Disposable {
   async open(id: string) {
     const w = this.widgets.get(id);
     if (w) await this.d.openFile(w.file);
+  }
+
+  /** For the wizard: what each pasted page can be (shown inside, or a launcher) and which known app it is. */
+  async probe(urls: string[]): Promise<ProbeResult[]> {
+    const list = [...new Set(urls.map((u) => String(u).trim()).filter((u) => /^https:\/\//i.test(u)))].slice(0, 12);
+    return Promise.all(
+      list.map(async (url) => {
+        const e = appEmbedUrl(url);
+        const r = await probeFrame(e.url);
+        return { url, embed: e.url, ok: r.ok, reason: r.reason, note: e.note, app: e.app ? { id: e.app.id, name: e.app.name, icon: e.app.icon, advice: appAdvice(e.app) } : undefined };
+      }),
+    );
   }
 
   ids() {

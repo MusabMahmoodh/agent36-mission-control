@@ -1,4 +1,4 @@
-import type { BreakState, MissionState } from '../src/shared/types';
+import type { BreakState, MissionState, WorkSession } from '../src/shared/types';
 import { MODE, esc, post, saveUi, ui } from './core';
 
 /**
@@ -65,24 +65,97 @@ export function syncBreak(s: MissionState) {
     active = undefined;
     finish(was);
   }
+  if (!$('brk-pop')?.classList.contains('hidden')) syncPopover();
+}
+
+// ════════════════════════════════════════ work session
+// "Start work" runs a clock: time worked (breaks excluded) and a countdown to the next break, which the
+// extension starts by itself every `breakEvery` minutes. Both numbers tick locally once a second.
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** 1:05:12 or 5:12 */
+function hms(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  return `${h ? `${h}:` : ''}${h ? pad(Math.floor((s % 3600) / 60)) : Math.floor((s % 3600) / 60)}:${pad(s % 60)}`;
+}
+/** ms worked so far: the session minus finished breaks and the one running now */
+function workedMs(w: WorkSession, s: MissionState, now = Date.now()) {
+  const onBreak = s.breakTime ? now - s.breakTime.startedAt : 0;
+  return Math.max(0, now - w.startedAt - w.breakMs - onBreak);
+}
+/** ms until the automatic break (0 with the interval off) */
+function nextBreakMs(w: WorkSession, s: MissionState, now = Date.now()) {
+  return s.breakEvery ? Math.max(0, w.since + s.breakEvery * 60_000 - now) : 0;
+}
+
+/** Header button: Start work, or the live clocks of the running session (opens the popover). */
+export function workButton(s: MissionState) {
+  const w = s.work;
+  if (!w)
+    return `<button class="btn" data-work="start" title="${s.breakEvery ? `Start a work session: a ${s.breakEvery}-minute rhythm, breaks start by themselves (W)` : 'Start a work session timer (W) — set a break interval in ☕ for automatic breaks'}"><i class="codicon codicon-play"></i> Start work</button>`;
+  const next = s.breakEvery ? hms(nextBreakMs(w, s)) : '';
+  return `<button class="btn on brk-btn work-btn" data-brk-open="1" title="Work session: ${hms(workedMs(w, s))} worked, ${w.breaks} break${w.breaks === 1 ? '' : 's'}${s.breakEvery ? ` — automatic break in ${next}` : ''}. Click for a break now or to stop the session"><i class="codicon codicon-watch"></i> <span id="wk-worked">${hms(workedMs(w, s))}</span>${s.breakEvery ? `<small><i class="codicon codicon-coffee"></i> <span id="wk-next">${next}</span></small>` : ''}</button>`;
+}
+
+/** Once a second: the header clocks and, when open, the popover's session line. */
+export function tickWork() {
+  const s = state;
+  const w = s?.work;
+  if (!s || !w) return;
+  const worked = $('wk-worked');
+  if (worked) worked.textContent = hms(workedMs(w, s));
+  const next = $('wk-next');
+  if (next) next.textContent = hms(nextBreakMs(w, s));
+  const pop = $('brk-pop');
+  if (pop && !pop.classList.contains('hidden')) {
+    const a = $('bp-wk-worked');
+    if (a) a.textContent = hms(workedMs(w, s));
+    const b = $('bp-wk-next');
+    if (b) b.textContent = hms(nextBreakMs(w, s));
+  }
+}
+
+function workRow(s: MissionState) {
+  const w = s.work;
+  const len = s.breakMinutes;
+  if (!w)
+    return `<div class="bp-work"><button class="btn primary" data-work="start"><i class="codicon codicon-play"></i> Start work</button><span>${s.breakEvery ? `a break every <b>${s.breakEvery} min</b>, started for you` : 'timer only until you set a break interval below'}</span></div>`;
+  const started = new Date(w.startedAt);
+  return `<div class="bp-work on">
+    <div class="bp-wk-clock"><i class="codicon codicon-watch"></i><b id="bp-wk-worked">${hms(workedMs(w, s))}</b><span>worked since ${pad(started.getHours())}:${pad(started.getMinutes())} · ${w.breaks} break${w.breaks === 1 ? '' : 's'}</span></div>
+    <div class="bp-wk-clock">${s.breakEvery ? `<i class="codicon codicon-coffee"></i><b id="bp-wk-next">${hms(nextBreakMs(w, s))}</b><span>to the next ${len}-min break</span>` : '<span class="dim">no automatic breaks: the interval below is 0</span>'}</div>
+    <button class="btn" data-work="stop" title="End the session: the clock stops and breaks go back to reminders"><i class="codicon codicon-debug-stop"></i> Stop work</button>
+  </div>`;
 }
 
 /** Header popover to pick length and effect. */
 export function breakPopover() {
   return `<div class="brk-pop hidden" id="brk-pop">
     <div class="bp-h">☕ Take a break <span class="dim">your agents keep working</span></div>
-    <div class="bp-l">How long</div>
+    <div id="bp-work-row"></div>
+    <div class="bp-l">How long <span id="bp-len-note"></span></div>
     <div class="bp-row" id="bp-min">${[5, 10, 15, 25].map((m) => `<a class="chip" data-brk-min="${m}">${m} min</a>`).join('')}<input id="bp-custom" type="number" min="1" max="240" placeholder="custom" /></div>
     <div class="bp-l">Exit effect</div>
     <div class="bp-row" id="bp-fx">${FX.map(([id, ico, name]) => `<a class="chip fx" data-brk-fx="${id}"><span>${ico}</span>${name}</a>`).join('')}</div>
-    <button class="btn primary bp-go" data-brk-go="1">Start break</button>
-    <div class="bp-remind"><span>Remind me to take a break every</span><input id="bp-every" type="number" min="0" max="600" step="5" /><span>min</span><small class="dim">0 turns reminders off</small></div>
+    <button class="btn primary bp-go" data-brk-go="1">Start break now</button>
+    <div class="bp-remind"><span>Break every</span><input id="bp-every" type="number" min="0" max="600" step="5" /><span>min</span><small class="dim">automatic in a work session, a reminder otherwise · 0 turns it off</small></div>
   </div>`;
 }
 
-function syncPopover() {
+export function syncPopover() {
   const ev = $('bp-every') as HTMLInputElement | null;
   if (ev && document.activeElement !== ev && state) ev.value = String(state.breakEvery ?? 50);
+  const note = $('bp-len-note');
+  if (note) note.textContent = state?.work ? '· also the automatic breaks' : '';
+  const row = $('bp-work-row');
+  if (row && state) {
+    const html = workRow(state);
+    if (row.dataset.html !== html) {
+      row.dataset.html = html;
+      row.innerHTML = html;
+    }
+  }
   document.querySelectorAll<HTMLElement>('[data-brk-min]').forEach((e) => e.classList.toggle('on', Number(e.dataset.brkMin) === ui.brkMin));
   document.querySelectorAll<HTMLElement>('[data-brk-fx]').forEach((e) => e.classList.toggle('on', e.dataset.brkFx === ui.brkFx));
   const c = $('bp-custom') as HTMLInputElement | null;
@@ -91,7 +164,7 @@ function syncPopover() {
 
 document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
-  const el = t.closest<HTMLElement>('[data-brk-open],[data-brk-min],[data-brk-fx],[data-brk-go],[data-brk]');
+  const el = t.closest<HTMLElement>('[data-brk-open],[data-brk-min],[data-brk-fx],[data-brk-go],[data-brk],[data-work]');
   const pop = $('brk-pop');
   if (!el) {
     if (pop && !pop.classList.contains('hidden') && !t.closest('#brk-pop')) pop.classList.add('hidden');
@@ -101,13 +174,18 @@ document.addEventListener('click', (e) => {
   e.stopPropagation();
   const d = el.dataset;
   if (d.brkOpen) {
+    if (state?.work && pop?.classList.contains('hidden')) ui.brkMin = state.breakMinutes; // the picker shows the automatic length
     pop?.classList.toggle('hidden');
     syncPopover();
+  } else if (d.work) {
+    post({ type: 'work', op: d.work === 'stop' ? 'stop' : 'start' });
+    if (d.work === 'stop') pop?.classList.add('hidden');
   } else if (d.brkMin) {
     ui.brkMin = Number(d.brkMin);
     const c = $('bp-custom') as HTMLInputElement | null;
     if (c) c.value = '';
     saveUi();
+    if (state?.work) post({ type: 'setting', key: 'break.minutes', value: ui.brkMin }); // automatic breaks take this length
     syncPopover();
   } else if (d.brkFx) {
     ui.brkFx = d.brkFx;
@@ -142,6 +220,13 @@ document.addEventListener('input', (e) => {
     syncPopover();
   }
 });
+// a custom length typed during a work session becomes the automatic length once the field is left
+document.addEventListener('change', (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.id !== 'bp-custom' || !state?.work) return;
+  const v = Math.round(Number(t.value));
+  if (v >= 1 && v <= 240) post({ type: 'setting', key: 'break.minutes', value: v });
+});
 
 // ════════════════════════════════════════ start
 function start(b: BreakState) {
@@ -152,7 +237,7 @@ function start(b: BreakState) {
   root.innerHTML = `<div class="brk fx-${b.fx} ${fresh ? 'intro' : ''} ${MODE !== 'full' ? 'small' : ''}" id="brk">
     <canvas class="brk-canvas" id="brk-canvas"></canvas>
     ${b.fx === 'shatter' && fresh ? '<svg class="cracks" id="brk-cracks"></svg>' : ''}
-    <div class="brk-top"><div class="brk-tag">☕ ON A BREAK</div></div>
+    <div class="brk-top"><div class="brk-tag">${b.auto ? '☕ BREAK TIME' : '☕ ON A BREAK'}</div></div>
     <div class="brk-ring">
       <svg viewBox="0 0 120 120"><circle class="trk" cx="60" cy="60" r="54"/><circle class="prog" id="brk-prog" cx="60" cy="60" r="54"/></svg>
       <div class="brk-time" id="brk-time"></div>
@@ -194,7 +279,7 @@ function paint() {
   const t = $('brk-time');
   if (t) t.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   const of = $('brk-of');
-  if (of) of.textContent = `of ${b.minutes} min`;
+  if (of) of.textContent = `of ${b.minutes} min${b.auto && state?.breakEvery ? ` · after ${state.breakEvery} min of work` : ''}`;
   const p = $('brk-prog') as SVGCircleElement | null;
   const C = 2 * Math.PI * 54;
   if (p) {

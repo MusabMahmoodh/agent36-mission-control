@@ -13,7 +13,7 @@
     "description": { "$ref": "#/definitions/text" },
     "icon": { "$ref": "#/definitions/icon" },
     "column": { "enum": ["L", "C", "R"], "description": "Default column; the user can move the widget." },
-    "view": { "enum": ["list", "stats", "table", "progress", "links", "text", "browser"], "description": "browser = a website shown inside the card (needs a browser source)." },
+    "view": { "enum": ["list", "stats", "table", "progress", "links", "launchers", "text", "browser"], "description": "browser = a website shown inside the card (needs a browser source)." },
     "source": {
       "oneOf": [
         {

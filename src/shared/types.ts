@@ -301,6 +301,19 @@ export interface BreakState {
   until: number;
   minutes: number;
   fx: BreakFx;
+  /** started by the work session timer, not by hand */
+  auto?: boolean;
+}
+
+/** A work session (Start work): breaks start by themselves every `breakEvery` minutes of focus. */
+export interface WorkSession {
+  startedAt: number;
+  /** when the current stretch of focus began (reset after every break) */
+  since: number;
+  /** time spent on finished breaks, ms */
+  breakMs: number;
+  /** breaks taken so far */
+  breaks: number;
 }
 
 /** A file that changes often and is big: the best refactoring / review candidates. */
@@ -394,6 +407,8 @@ export interface MissionState {
   snoozedUntil: number;
   /** An active break (see agent36.takeBreak). */
   breakTime?: BreakState;
+  /** A running work session (see agent36.startWork). */
+  work?: WorkSession;
   /** Minutes until the next suggested break (0 = reminders off). */
   nextBreakIn: number;
   todos: TodoItem[];
@@ -402,6 +417,8 @@ export interface MissionState {
   system?: SystemState;
   /** Minutes between break reminders (0 = off). */
   breakEvery: number;
+  /** Default break length in minutes; the length of automatic breaks in a work session. */
+  breakMinutes: number;
   /** Chime when an agent finishes, ping when one needs you (agent36.sound). */
   sound?: boolean;
   /** User's widget arrangement for the full dashboard (null = default). */
@@ -483,6 +500,7 @@ export type WebviewMessage =
   | { type: 'disk'; force?: boolean }
   | { type: 'todo'; op: 'add' | 'toggle' | 'remove'; id?: string; text?: string }
   | { type: 'break'; op: 'start' | 'end' | 'extend'; minutes?: number; fx?: string }
+  | { type: 'work'; op: 'start' | 'stop' }
   | { type: 'templates'; op: 'save'; template: PromptTemplate; previousScope?: 'user' | 'project' }
   | { type: 'templates'; op: 'remove'; id: string; scope: 'user' | 'project' }
   /** Request the auto-filled variables; the reply is `{ type: 'templateContext', key, ctx }` with the same key. */
@@ -491,7 +509,9 @@ export type WebviewMessage =
   | { type: 'widgets'; op: 'approve' | 'refresh' | 'open' | 'fix' | 'validate'; id: string }
   | { type: 'widgets'; op: 'secret'; name: string }
   | { type: 'widgets'; op: 'copy'; text: string }
-  | { type: 'widgets'; op: 'add'; ask: string; agent: 'claude' | 'copilot'; scope: 'project' | 'user'; kind?: 'browser' | 'tool' | 'custom'; details?: Record<string, string> }
+  | { type: 'widgets'; op: 'add'; ask: string; agent: 'claude' | 'copilot'; scope: 'project' | 'user'; kind?: 'launchers' | 'tool' | 'custom'; details?: Record<string, string> }
+  /** Can these pages be framed, and are they known apps? The reply is `{ type: 'widgetProbe', key, results }` with the same key. */
+  | { type: 'widgets'; op: 'probe'; key: number; urls: string[] }
   /** The wizard writes a spec itself (browser apps need no agent); the extension validates it like any file. */
   | { type: 'widgets'; op: 'create'; spec: unknown; scope: 'project' | 'user' };
 

@@ -1,5 +1,6 @@
 import type { MissionState, WidgetState } from '../../src/shared/types';
-import { embedUrl, slugId, WIDGET_TONE_CLASS, type WidgetData, type WidgetKind, type WidgetTone } from '../../src/shared/widgets';
+import { embedUrl, slugId, WIDGET_LIMITS, WIDGET_TONE_CLASS, type WidgetData, type WidgetKind, type WidgetTone } from '../../src/shared/widgets';
+import { appEmbedUrl, matchApp } from '../../src/shared/apps';
 import { agoEl, esc, invalidate, post, saveUi, setHtml, ui } from '../core';
 import { setCustomWidgets, syncLayout } from '../layout';
 import { expandBtn } from './deck';
@@ -9,8 +10,9 @@ import { expandBtn } from './deck';
  * deck card (`cw-<id>`): movable, hideable, resizable and expandable like the built-ins. Everything that
  * reaches the DOM goes through esc(); the data was validated in the extension, this only draws it.
  *
- * Also the "Add a widget" wizard: kind → details → where/who. Browser apps are written directly (no agent);
- * tool data and custom apps go to an agent with what the wizard already asked.
+ * Also the "Add a widget" wizard: launchers (buttons that open apps, optionally a page inside the card,
+ * written directly, no agent) and apps with live data (tool-backed or custom), which go to an agent with
+ * what the wizard already asked.
  */
 
 const tone = (t?: WidgetTone) => (t ? WIDGET_TONE_CLASS[t] : '');
@@ -31,6 +33,14 @@ function inText(ms: number) {
   const d = new Date(ms);
   return d.toLocaleDateString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 }
+
+const hostOf = (u: string) => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
 
 /** A browser app: a sandboxed frame; tabs when the spec lists pages. The markup stays identical between draws so the page never reloads by accident. */
 function browserHtml(w: WidgetState, d: Extract<WidgetData, { kind: 'browser' }>) {
@@ -88,6 +98,9 @@ function dataHtml(w: WidgetState, d: WidgetData): string {
     case 'links':
       if (!d.links.length) return empty;
       return `<div class="cw-links">${d.links.map((l) => `<a class="cw-link" data-url="${esc(l.url)}" title="${esc(l.url)}">${ico(l.icon, 'link')} ${esc(l.label)}</a>`).join('')}</div>`;
+    case 'launchers':
+      if (!d.links.length) return empty;
+      return `<div class="cw-launchers">${d.links.map((l) => `<a class="cw-launch" data-url="${esc(l.url)}" title="${esc(l.url)}">${ico(l.icon, 'link-external')}<b>${esc(l.label)}</b><small>${esc(hostOf(l.url))}</small></a>`).join('')}</div>`;
     case 'text':
       return d.text.trim() ? `<pre class="cw-text">${esc(d.text)}</pre>` : empty;
   }
@@ -147,7 +160,7 @@ function headHtml(w: WidgetState) {
     if (w.data?.kind === 'browser') bits.push(`<button class="btn xs icon" data-cw-reload="${esc(w.id)}" title="Reload the page"><i class="codicon codicon-refresh"></i></button>`);
     if (w.sourceLabel) bits.push(`<button class="btn xs icon" data-url="${esc(w.sourceLabel)}" title="Open in your browser"><i class="codicon codicon-link-external"></i></button>`);
   } else {
-    if (w.fetchedAt && !w.invalid) bits.push(`<span class="dim cw-when" title="last update · refreshes every ${fmtEvery(w.every)}">${w.loading ? '<i class="codicon codicon-sync codicon-modifier-spin"></i>' : agoEl(new Date(w.fetchedAt).toISOString(), 'dim')}</span>`);
+    if (w.fetchedAt && !w.invalid && w.source !== 'static') bits.push(`<span class="dim cw-when" title="last update · refreshes every ${fmtEvery(w.every)}">${w.loading ? '<i class="codicon codicon-sync codicon-modifier-spin"></i>' : agoEl(new Date(w.fetchedAt).toISOString(), 'dim')}</span>`);
     if (w.source !== 'static' && !w.invalid) bits.push(`<button class="btn xs icon" data-cw-refresh="${esc(w.id)}" title="Refresh now"><i class="codicon codicon-refresh"></i></button>`);
   }
   bits.push(`<button class="btn xs icon" data-cw-open="${esc(w.id)}" title="${esc(`Open ${w.file}`)}"><i class="codicon codicon-go-to-file"></i></button>`);
@@ -218,16 +231,25 @@ export function pickPage(id: string, i: number, s: MissionState) {
 
 // ───────────────────────── the "Add a widget" wizard
 type Step = 'kind' | 'details' | 'who';
+interface ProbeRow {
+  url: string;
+  embed: string;
+  ok: boolean;
+  reason?: string;
+  note?: string;
+  app?: { id: string; name: string; icon: string; advice: string };
+}
 interface Wizard {
   step: Step;
   kind?: WidgetKind;
-  // browser app
+  // launchers
   title: string;
-  url: string;
-  pages: string;
+  buttons: string;
+  inside: boolean;
   height: string;
   column: 'L' | 'C' | 'R';
-  // tool data / custom
+  probe?: { key: number; urls: string[]; results?: ProbeRow[] };
+  // apps (tool-backed / custom)
   ask: string;
   toolSource: 'auto' | 'api' | 'cli' | 'connector';
   apiUrl: string;
@@ -241,13 +263,14 @@ interface Wizard {
   agent: 'claude' | 'copilot';
   error?: string;
 }
-const fresh = (): Wizard => ({ step: 'kind', title: '', url: '', pages: '', height: '340', column: 'R', ask: '', toolSource: 'auto', apiUrl: '', command: '', every: '300', view: 'auto', interview: true, needs: [], scope: aw?.scope ?? 'project', agent: aw?.agent ?? 'claude' });
+const fresh = (): Wizard => ({ step: 'kind', title: '', buttons: '', inside: true, height: '340', column: 'R', ask: '', toolSource: 'auto', apiUrl: '', command: '', every: '300', view: 'auto', interview: true, needs: [], scope: aw?.scope ?? 'project', agent: aw?.agent ?? 'claude' });
 let aw: Wizard | undefined;
+let probeSeq = 0;
 
 const KINDS: { id: WidgetKind; icon: string; title: string; sub: string; ex: string[] }[] = [
-  { id: 'browser', icon: 'browser', title: 'Browser app', sub: 'A website inside the dashboard: YouTube, docs, a status page, your app. Added instantly, no agent.', ex: ['YouTube playlist', 'Notion page', 'Grafana board', 'Figma file'] },
-  { id: 'tool', icon: 'graph', title: 'Tool data', sub: 'Numbers or lists from an API, a CLI or a script: issues, builds, packages, errors. An agent wires it up.', ex: ['open GitHub issues', 'outdated npm packages', 'latest Sentry errors', 'CI matrix'] },
-  { id: 'custom', icon: 'sparkle', title: 'Custom app', sub: 'Anything else, including email and calendar. The agent interviews you first, then builds it.', ex: ['my unread email', 'next 5 meetings', 'standup notes', 'team on-call'] },
+  { id: 'launchers', icon: 'rocket', title: 'Launchers', sub: 'Buttons that open your apps beside VS Code. A page that allows it can show inside the card (YouTube, Figma, docs, your own app). Added instantly, no agent.', ex: ['Discord', 'Slack', 'YouTube playlist', 'Jira board', 'staging site'] },
+  { id: 'tool', icon: 'plug', title: 'Tool-backed app', sub: 'The app exposes REST or a CLI: issues, builds, packages, errors, messages via a bot. An agent wires it up.', ex: ['open GitHub issues', 'outdated npm packages', 'latest Sentry errors', 'CI matrix'] },
+  { id: 'custom', icon: 'sparkle', title: 'Custom app', sub: 'We build it ourselves, including email and calendar through Claude. The agent interviews you first, then builds.', ex: ['my unread email', 'next 5 meetings', 'standup notes', 'team on-call'] },
 ];
 
 export function startAddWidget(kind?: WidgetKind) {
@@ -261,7 +284,7 @@ export function startAddWidget(kind?: WidgetKind) {
 const dots = () => {
   const order: Step[] = ['kind', 'details', 'who'];
   const at = order.indexOf(aw?.step ?? 'kind');
-  const n = aw?.kind === 'browser' ? 2 : 3;
+  const n = aw?.kind === 'launchers' ? 2 : 3;
   return `<span class="cn-dots">${order.slice(0, n).map((_, i) => `<i class="${i < at ? 'done' : i === at ? 'on' : ''}"></i>`).join('')}</span>`;
 };
 
@@ -272,26 +295,71 @@ const field = (id: string, label: string, value: string, hint = '', ph = '', typ
 const opt = (name: string, v: string, on: boolean, label: string, sub: string, off = false) =>
   `<label class="cn-opt aw-opt ${on ? 'on' : ''} ${off ? 'off' : ''}"><input type="radio" name="${name}" value="${v}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}/><span><b>${label}</b><small>${sub}</small></span></label>`;
 const back = '<a class="lnk" data-aw="back"><i class="codicon codicon-arrow-left"></i> Back</a>';
+const kindCard = (k: (typeof KINDS)[number]) =>
+  `<a class="cn-opt aw-kind" data-aw="kind" data-v="${k.id}"><i class="codicon codicon-${k.icon}"></i><span><b>${k.title}</b><small>${k.sub}</small><em>${k.ex.map((e) => esc(e)).join(' · ')}</em></span><i class="codicon codicon-chevron-right"></i></a>`;
+
+/** The lines of the launcher textarea: "Label | https://…" or a bare URL or a known app's name. */
+function parseButtons(text: string): { label: string; url: string }[] {
+  const out: { label: string; url: string }[] = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    let [a, b] = line.split('|').map((x) => x.trim());
+    if (!b) {
+      if (/^https?:\/\//i.test(a)) {
+        b = a;
+        a = '';
+      } else {
+        const app = matchApp(a);
+        if (!app) continue;
+        b = app.launch;
+        a = a || app.name;
+      }
+    }
+    if (!/^https:\/\//i.test(b)) continue;
+    const app = matchApp(b);
+    out.push({ label: (a || app?.name || hostOf(b) || 'Open').slice(0, 40), url: b });
+  }
+  return out.slice(0, WIDGET_LIMITS.links);
+}
+
+function probeRows(w: Wizard): string {
+  const btns = parseButtons(w.buttons);
+  if (!btns.length) return '';
+  const res = w.probe?.results;
+  const same = w.probe && JSON.stringify(w.probe.urls) === JSON.stringify(btns.map((b) => b.url));
+  return `<div class="aw-probe">${btns
+    .map((b) => {
+      const r = same ? res?.find((x) => x.url === b.url) : undefined;
+      const app = r?.app ?? (matchApp(b.url) ? { id: '', name: matchApp(b.url)!.name, icon: matchApp(b.url)!.icon, advice: '' } : undefined);
+      const status = !w.probe || !same ? '' : !res ? '<span class="spill mute">checking…</span>' : r?.ok ? '<span class="spill ok">shows inside</span>' : '<span class="spill warn">opens outside</span>';
+      const why = r && res ? (r.ok ? (r.note ?? '') : `${r.reason ?? "the site doesn't allow frames"}.`) : '';
+      return `<div class="aw-probe-row ${same && w.probe && !res ? 'pending' : ''}"><i class="codicon codicon-${esc(app?.icon ?? 'link-external')}"></i><span><b>${esc(b.label)}</b> <span class="dim">${esc(hostOf(b.url))}</span>${why || app?.advice ? `<small>${esc([why, r?.ok ? '' : app?.advice].filter(Boolean).join(' '))}</small>` : ''}</span>${status}</div>`;
+    })
+    .join('')}</div>`;
+}
 
 export function addWidgetBody(s: MissionState) {
   aw ??= fresh();
   const w = aw;
   if (w.step === 'kind')
-    return `<p class="cn-lead">What kind of widget? It becomes a small JSON file the dashboard draws; the extension checks it against strict rules, so it can't break anything.</p>
-      <div class="aw-kinds">${KINDS.map(
-        (k) => `<a class="cn-opt aw-kind" data-aw="kind" data-v="${k.id}"><i class="codicon codicon-${k.icon}"></i><span><b>${k.title}</b><small>${k.sub}</small><em>${k.ex.map((e) => esc(e)).join(' · ')}</em></span><i class="codicon codicon-chevron-right"></i></a>`,
-      ).join('')}</div>
+    return `<p class="cn-lead">What do you want to add? Everything becomes a small JSON file the dashboard draws and checks against strict rules, so it can't break anything.</p>
+      <div class="aw-kinds">${kindCard(KINDS[0])}<div class="aw-group">Apps with live data</div>${kindCard(KINDS[1])}${kindCard(KINDS[2])}</div>
       <p class="sv-note dim">Project widgets live in <code>.mission-control/widgets</code>, personal ones in <code>~/.agent36/widgets</code>. Also: <code>Agent36: Add Custom Widget</code>.</p>`;
-  if (w.step === 'details' && w.kind === 'browser') {
-    const e = embedUrl(w.url);
+  if (w.step === 'details' && w.kind === 'launchers') {
+    const btns = parseButtons(w.buttons);
+    const checked = w.probe?.results && JSON.stringify(w.probe.urls) === JSON.stringify(btns.map((b) => b.url));
+    const checking = w.probe && !w.probe.results;
+    const anyInside = !!checked && w.inside && w.probe!.results!.some((r) => r.ok);
     return `<form id="aw-form" autocomplete="off">
-      <p class="cn-lead">The page is shown inside the card, sandboxed. It must allow embedding: YouTube links are turned into embed URLs for you; sites that refuse frames (most login pages) are reported in the card.</p>
-      ${field('aw-title', 'Title', w.title, '', 'Focus music')}
-      ${field('aw-url', 'Page URL', w.url, 'https only', 'https://www.youtube.com/watch?v=…  or any https page', 'url')}
-      <div class="aw-note dim" id="aw-url-note">${esc(e.note ?? (w.url ? '' : 'Tip: a YouTube video or playlist link works; youtube.com\'s home page does not.'))}</div>
-      <label class="sv-f"><span>More pages<small>optional tabs, one per line: Label | https://…</small></span><textarea id="aw-pages" rows="2" spellcheck="false" placeholder="Piano | https://www.youtube.com/embed/videoseries?list=…">${esc(w.pages)}</textarea></label>
+      <p class="cn-lead">One button per line: an app name (Discord, Slack, Jira…), a URL, or <code>Label | https://…</code>. Apps that allow it can show inside the card; the rest open beside VS Code. Most big apps block frames, and that is checked before anything is written.</p>
+      ${field('aw-title', 'Title', w.title, '', 'My apps')}
+      <label class="sv-f"><span>Buttons</span><textarea id="aw-buttons" rows="4" spellcheck="false" placeholder="Discord&#10;Focus music | https://www.youtube.com/playlist?list=…&#10;Staging | https://staging.acme.dev">${esc(w.buttons)}</textarea></label>
+      <div class="aw-ex">${KINDS[0].ex.map((e) => `<a class="chip" data-aw-ex="${esc(e)}">${esc(e)}</a>`).join('')}</div>
+      ${probeRows(w)}
+      <label class="aw-check aw-interview"><input type="checkbox" id="aw-inside" ${w.inside ? 'checked' : ''}/> Show a page inside the card when the site allows it <small class="dim">(tabs when several do; the others become buttons)</small></label>
       <div class="sv-row">
-        <label class="sv-f"><span>Height</span><select id="aw-height">${[['240', 'Small (240 px)'], ['340', 'Medium (340 px)'], ['480', 'Large (480 px)'], ['640', 'Tall (640 px)']].map(([v, l]) => `<option value="${v}" ${w.height === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="sv-f"><span>Height (inside)</span><select id="aw-height">${[['240', 'Small (240 px)'], ['340', 'Medium (340 px)'], ['480', 'Large (480 px)'], ['640', 'Tall (640 px)']].map(([v, l]) => `<option value="${v}" ${w.height === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="sv-f"><span>Column</span><select id="aw-col">${[['L', 'Left'], ['C', 'Centre'], ['R', 'Right']].map(([v, l]) => `<option value="${v}" ${w.column === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       </div>
       <div class="tpl-scope-pick aw-pick">
@@ -299,18 +367,20 @@ export function addWidgetBody(s: MissionState) {
         ${opt('aw-scope', 'user', w.scope === 'user', 'Every project', '~/.agent36/widgets, personal')}
       </div>
       ${w.error ? `<div class="err" id="aw-err">${esc(w.error)}</div>` : ''}
-      <div class="cn-foot">${back}<span class="aw-foot-r"><a class="lnk" data-aw="agent" title="Hand it to Claude Code or Copilot instead">Let an agent do it</a><button class="btn primary" type="submit" data-aw="go"><i class="codicon codicon-add"></i> Add widget</button></span></div>
+      <div class="cn-foot">${back}<span class="aw-foot-r"><a class="lnk" data-aw="agent" title="Hand it to Claude Code or Copilot instead">Let an agent do it</a><button class="btn primary" type="submit" data-aw="go" ${checking ? 'disabled' : ''}>${
+        checking ? '<i class="codicon codicon-sync codicon-modifier-spin"></i> Checking…' : checked ? `<i class="codicon codicon-add"></i> Add ${anyInside ? 'widget' : 'launchers'}` : '<i class="codicon codicon-search"></i> Check & add'
+      }</button></span></div>
     </form>`;
   }
   if (w.step === 'details' && w.kind === 'tool')
     return `<form id="aw-form" autocomplete="off">
-      <p class="cn-lead">An agent writes the widget and, if needed, a small script. The more you say here, the fewer questions it asks.</p>
+      <p class="cn-lead">The app exposes an API or a CLI. An agent writes the widget and, if needed, a small script. The more you say here, the fewer questions it asks.</p>
       <label class="sv-f"><span>What should it show?</span><input id="aw-ask" value="${esc(w.ask)}" placeholder="open GitHub issues assigned to me, newest first" maxlength="300" autocomplete="off" /></label>
       <div class="aw-ex">${KINDS[1].ex.map((e) => `<a class="chip" data-aw-ex="${esc(e)}">${esc(e)}</a>`).join('')}</div>
       <div class="sv-sec"><b><i class="codicon codicon-plug"></i> Where does the data come from?</b></div>
       <div class="tpl-scope-pick aw-pick aw-pick-4">
         ${opt('aw-src', 'auto', w.toolSource === 'auto', 'Agent decides', 'from your description')}
-        ${opt('aw-src', 'api', w.toolSource === 'api', 'An API', 'https JSON, secrets by name')}
+        ${opt('aw-src', 'api', w.toolSource === 'api', 'A REST API', 'https JSON, secrets by name')}
         ${opt('aw-src', 'cli', w.toolSource === 'cli', 'A CLI or script', 'runs in the repo with .env')}
         ${opt('aw-src', 'connector', w.toolSource === 'connector', 'A claude.ai connector', 'Gmail, Calendar, Drive… via Claude')}
       </div>
@@ -332,7 +402,7 @@ export function addWidgetBody(s: MissionState) {
       <div class="aw-checks">${[
         ['connectors', 'Email, calendar or another claude.ai connector (through Claude Code)'],
         ['repo', 'Files or git history in this repo'],
-        ['api', 'A web API or a CLI tool'],
+        ['api', 'A web API, a bot token or a CLI tool'],
         ['site', 'A website shown inside the card'],
       ].map(([v, l]) => `<label class="aw-check"><input type="checkbox" name="aw-need" value="${v}" ${w.needs.includes(v) ? 'checked' : ''}/> ${l}</label>`).join('')}</div>
       <label class="aw-check aw-interview"><input type="checkbox" id="aw-interview" ${w.interview ? 'checked' : ''}/> Ask me questions before building <small class="dim">(recommended; untick to build straight away)</small></label>
@@ -344,8 +414,8 @@ export function addWidgetBody(s: MissionState) {
   const claude = s.claudeInstalled;
   if (w.agent === 'copilot' && !copilot) w.agent = 'claude';
   const summary =
-    w.kind === 'browser'
-      ? `${esc(w.title || 'Browser app')} · ${esc(w.url)}`
+    w.kind === 'launchers'
+      ? `${esc(w.title || 'Launchers')} · ${esc(parseButtons(w.buttons).map((b) => b.label).join(', ') || w.buttons)}`
       : `${esc(w.ask)}${w.kind === 'tool' ? ` · ${{ auto: 'source: agent decides', api: `API${w.apiUrl ? `: ${w.apiUrl}` : ''}`, cli: `CLI${w.command ? `: ${w.command}` : ''}`, connector: 'a claude.ai connector' }[w.toolSource]} · every ${fmtEvery(Number(w.every))}` : w.interview ? ' · the agent asks first' : ''}`;
   return `<form id="aw-form" autocomplete="off">
       <div class="aw-sum"><b>${KINDS.find((k) => k.id === w.kind)?.title ?? 'Widget'}</b><span>${summary}</span></div>
@@ -369,8 +439,7 @@ const radio = (name: string) => (document.querySelector(`input[name="${name}"]:c
 function collect() {
   if (!aw) return;
   if (document.getElementById('aw-title')) aw.title = val('aw-title');
-  if (document.getElementById('aw-url')) aw.url = val('aw-url');
-  if (document.getElementById('aw-pages')) aw.pages = val('aw-pages');
+  if (document.getElementById('aw-buttons')) aw.buttons = val('aw-buttons');
   if (document.getElementById('aw-height')) aw.height = val('aw-height');
   if (document.getElementById('aw-col')) aw.column = (val('aw-col') as 'L' | 'C' | 'R') || 'R';
   if (document.getElementById('aw-ask')) aw.ask = val('aw-ask');
@@ -386,11 +455,13 @@ function collect() {
   if (agent) aw.agent = agent as 'claude' | 'copilot';
   const iv = document.getElementById('aw-interview') as HTMLInputElement | null;
   if (iv) aw.interview = iv.checked;
+  const ins = document.getElementById('aw-inside') as HTMLInputElement | null;
+  if (ins) aw.inside = ins.checked;
   const needs = [...document.querySelectorAll<HTMLInputElement>('input[name="aw-need"]:checked')].map((x) => x.value);
   if (document.querySelector('input[name="aw-need"]')) aw.needs = needs;
 }
 
-/** Live hint under the URL field (no re-render, the caret stays). */
+/** Live hint under a URL field (no re-render, the caret stays). */
 export function urlInput(t: HTMLInputElement) {
   const n = document.getElementById('aw-url-note');
   if (!n) return;
@@ -398,12 +469,27 @@ export function urlInput(t: HTMLInputElement) {
   n.textContent = e.note ?? (e.changed ? '' : t.value.trim() && !/^https:\/\//i.test(t.value.trim()) ? 'The URL must start with https://' : '');
 }
 
-/** Fill the active text field from an example chip. */
+/** Fill the active field from an example chip (launchers: append a line). */
 export function fillExample(text: string) {
+  const ta = document.getElementById('aw-buttons') as HTMLTextAreaElement | null;
+  if (ta) {
+    const app = matchApp(text);
+    const line = app ? app.name : text === 'YouTube playlist' ? 'Focus music | https://www.youtube.com/playlist?list=' : text === 'staging site' ? 'Staging | https://staging.example.com' : text;
+    ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + line;
+    ta.focus();
+    return;
+  }
   const q = (document.getElementById('aw-ask') ?? document.getElementById('aw-title')) as HTMLInputElement | null;
   if (!q) return;
   q.value = text;
   q.focus();
+}
+
+/** The reply to a probe request; true when it belongs to the open wizard (the popup is then redrawn). */
+export function onWidgetProbe(m: { key: number; results: ProbeRow[] }): boolean {
+  if (!aw?.probe || aw.probe.key !== m.key) return false;
+  aw.probe.results = m.results;
+  return true;
 }
 
 /**
@@ -424,7 +510,6 @@ export function wizardAct(action: string, value?: string): 'render' | 'close' | 
       w.step = w.step === 'who' ? 'details' : 'kind';
       return 'render';
     case 'agent':
-      // browser app handed to an agent instead of written here
       w.step = 'who';
       return 'render';
     case 'next':
@@ -446,63 +531,71 @@ export function wizardAct(action: string, value?: string): 'render' | 'close' | 
 
 function finish(): boolean {
   const w = aw!;
-  if (w.kind === 'browser' && w.step === 'details') {
-    const e = embedUrl(w.url);
-    if (!/^https:\/\//i.test(e.url)) {
-      w.error = 'The page URL must start with https://';
+  if (w.kind === 'launchers' && w.step === 'details') {
+    const btns = parseButtons(w.buttons);
+    if (!btns.length) {
+      w.error = 'Add at least one button: an app name, a URL, or "Label | https://…".';
       return false;
     }
-    const title = (w.title || hostTitle(e.url)).slice(0, 60);
-    const pages = w.pages
-      .split('\n')
-      .map((l) => l.split('|').map((x) => x.trim()))
-      .filter(([l, u]) => l && u)
-      .map(([label, u]) => ({ label: label.slice(0, 40), url: embedUrl(u).url }));
-    if (pages.length && !pages.some((p) => p.url === e.url)) pages.unshift({ label: title.slice(0, 40), url: e.url });
-    const yt = /youtube\.com\/embed/.test(e.url);
-    const spec: Record<string, unknown> = {
-      $schema: 'agent36-widget/v1',
-      id: slugId(title),
-      title,
-      icon: yt ? 'play' : 'browser',
-      column: w.column,
-      view: 'browser',
-      source: { type: 'browser', url: e.url, ...(pages.length > 1 ? { pages } : {}), height: Number(w.height) || 340 },
-      actions: [{ label: 'Open in browser', icon: 'link-external', url: w.url.trim() }],
-    };
+    const urls = btns.map((b) => b.url);
+    // first pass: ask the extension what each page can be; the reply redraws this step with the results
+    if (!w.probe?.results || JSON.stringify(w.probe.urls) !== JSON.stringify(urls)) {
+      w.probe = { key: ++probeSeq, urls };
+      post({ type: 'widgets', op: 'probe', key: w.probe.key, urls });
+      return false;
+    }
+    const res = w.probe.results;
+    const title = (w.title || (btns.length === 1 ? btns[0].label : 'My apps')).slice(0, 60);
+    const iconFor = (url: string) => res.find((r) => r.url === url)?.app?.icon ?? matchApp(url)?.icon ?? 'link-external';
+    const inside = w.inside ? btns.filter((b) => res.find((r) => r.url === b.url)?.ok) : [];
+    let spec: Record<string, unknown>;
+    if (inside.length) {
+      const pages = inside.map((b) => ({ label: b.label.slice(0, 40), url: res.find((r) => r.url === b.url)!.embed }));
+      const rest = btns.filter((b) => !inside.includes(b));
+      spec = {
+        $schema: 'agent36-widget/v1',
+        id: slugId(title),
+        title,
+        icon: iconFor(inside[0].url) === 'link-external' ? 'browser' : iconFor(inside[0].url),
+        column: w.column,
+        view: 'browser',
+        source: { type: 'browser', url: pages[0].url, ...(pages.length > 1 ? { pages } : {}), height: Number(w.height) || 340 },
+        actions: [{ label: 'Open in browser', icon: 'link-external', url: inside[0].url }, ...rest.slice(0, WIDGET_LIMITS.actions - 1).map((b) => ({ label: b.label, icon: iconFor(b.url), url: b.url }))],
+      };
+    } else {
+      spec = {
+        $schema: 'agent36-widget/v1',
+        id: slugId(title),
+        title,
+        icon: 'rocket',
+        column: w.column,
+        view: 'launchers',
+        source: { type: 'static', data: { links: btns.map((b) => ({ label: b.label, url: b.url, icon: iconFor(b.url) })) } },
+      };
+    }
     post({ type: 'widgets', op: 'create', spec, scope: w.scope });
     return true;
   }
   // everything else goes to an agent with what we already know
-  const ask = w.kind === 'browser' ? `${w.title ? `${w.title}: ` : ''}${w.url || 'a website inside the dashboard'}` : w.ask;
+  const ask = w.kind === 'launchers' ? `${w.title ? `${w.title}: ` : ''}${parseButtons(w.buttons).map((b) => `${b.label} (${b.url})`).join(', ') || w.buttons || 'launcher buttons for my apps'}` : w.ask;
   if (!ask) {
     w.error = 'Say what it should show.';
     return false;
   }
   const details: Record<string, string> =
-    w.kind === 'browser'
-      ? { title: w.title, url: w.url, 'more pages': w.pages.replace(/\n/g, '; '), height: `${w.height}px`, column: w.column }
+    w.kind === 'launchers'
+      ? { title: w.title, 'show inside when possible': w.inside ? 'yes' : 'no', 'checked pages': (w.probe?.results ?? []).map((r) => `${hostOf(r.url)}: ${r.ok ? 'can be embedded' : `cannot (${r.reason ?? 'blocks frames'})`}`).join('; '), height: `${w.height}px`, column: w.column }
       : w.kind === 'tool'
-        ? { 'data source': { auto: 'you decide', api: 'an https API', cli: 'a CLI or script', connector: 'a claude.ai connector through Claude (agent source)' }[w.toolSource], 'API URL': w.apiUrl, command: w.command, refresh: `every ${w.every} s`, view: w.view === 'auto' ? 'you decide' : w.view }
+        ? { 'data source': { auto: 'you decide', api: 'an https REST API', cli: 'a CLI or script', connector: 'a claude.ai connector through Claude (agent source)' }[w.toolSource], 'API URL': w.apiUrl, command: w.command, refresh: `every ${w.every} s`, view: w.view === 'auto' ? 'you decide' : w.view }
         : { 'may need': w.needs.join(', '), interview: w.interview ? 'yes' : 'no' };
   post({ type: 'widgets', op: 'add', ask, agent: w.agent, scope: w.scope, kind: w.kind ?? 'custom', details });
   return true;
 }
 
-function hostTitle(url: string) {
-  try {
-    const h = new URL(url).hostname.replace(/^www\./, '');
-    if (/youtube/.test(h)) return 'YouTube';
-    return h.split('.')[0].replace(/^\w/, (c) => c.toUpperCase());
-  } catch {
-    return 'Browser app';
-  }
-}
-
 /** Enter in the form = the primary button of the step. */
 export function submitAddWidget(): boolean {
   const step = aw?.step ?? 'kind';
-  const action = step === 'details' && aw?.kind !== 'browser' ? 'next' : 'go';
+  const action = step === 'details' && aw?.kind !== 'launchers' ? 'next' : 'go';
   return wizardAct(action) === 'close';
 }
 

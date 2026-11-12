@@ -6,7 +6,7 @@ import { renderDeploys, renderPRs } from './widgets/delivery';
 import { renderInbox, renderNotifCenter, renderNotifPop } from './widgets/inbox';
 import { onDirListing } from './widgets/files';
 import { onInsights, rescanDisk } from './widgets/insights';
-import { breakPopover, syncBreak } from './breakfx';
+import { breakPopover, syncBreak, tickWork, workButton } from './breakfx';
 import { closePop, deckShell, openPop, renderDeck, renderPop, renderSessionsCard, setSessionQuery, tickClocks, tickRotation, touchGit } from './widgets/deck';
 import { syncNative } from './native';
 import { connectAct, connectInput, onConnectReply, startConnect } from './connect';
@@ -15,7 +15,7 @@ import { editLive, editSave, fillInput, fillPreview, fillPrompt, launchPrompt, o
 import { chime, hiddenSound, observeAgents, setCelebrateRedraw } from './celebrate';
 import { focusedWidget, isCodeFull, setCodeFull, setFocus, toggleFocus } from './codefocus';
 import { isEditing, resetLayout, syncLayout, toggleEdit, toggleWidget } from './layout';
-import { fillExample, pickPage, reloadFrame as reloadWidgetFrame, startAddWidget, submitAddWidget, urlInput, wizardAct } from './widgets/custom';
+import { fillExample, onWidgetProbe, pickPage, reloadFrame as reloadWidgetFrame, startAddWidget, submitAddWidget, urlInput, wizardAct } from './widgets/custom';
 import { boardShell, isBoard, renderBoard, syncBoard, toggleBoard } from './board';
 import { go as pvGo, isPreview, onPreviewMessage, previewShell, reloadFrame, renderPreview, scan as pvScan, setPreview } from './preview';
 
@@ -34,6 +34,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+Alt+N', 'Launch an agent (tab / terminal / worktree)'],
   ['Ctrl+Alt+K', 'Command bar from anywhere'],
   ['B', 'Take a break'],
+  ['W', 'Start / stop the work session (automatic breaks)'],
   ['?', 'Show / hide this help'],
   ['Esc', 'Close help · leave the command bar'],
 ];
@@ -154,7 +155,12 @@ function renderHeader(s: MissionState) {
         ? `<button class="btn icon bell" data-notif-pop="1" title="Notifications">${unread ? '<i class="codicon codicon-bell-dot"></i>' : '<i class="codicon codicon-bell"></i>'}${unread ? `<b class="bubble">${unread}</b>` : ''}</button>`
         : cmd(`${unread ? '<i class="codicon codicon-bell-dot"></i>' : '<i class="codicon codicon-bell"></i>'}${unread ? `<b class="bubble">${unread}</b>` : ''}`, 'agent36.openNotifications', [], 'icon bell', 'Notifications (Ctrl+Alt+I)'),
       deck ? `<span class="swatches" title="Theme">${THEMES.map(([id, name]) => `<a class="sw sw-${id} ${s.theme === id ? 'on' : ''}" data-theme-set="${id}" title="${name}"></a>`).join('')}</span>` : '',
-      MODE === 'full' ? `<button class="btn brk-btn" data-brk-open="1" title="Take a break (B)${s.nextBreakIn ? ` — next one suggested in ${s.nextBreakIn} min` : ''}"><i class="codicon codicon-coffee"></i> Break${s.nextBreakIn ? `<small>${s.nextBreakIn}m</small>` : ''}</button>` : cmd('<i class="codicon codicon-coffee"></i>', 'agent36.takeBreak', [], 'icon', 'Take a break'),
+      MODE === 'full' ? workButton(s) : '',
+      MODE === 'full'
+        ? s.work
+          ? '' // the work clock above opens the same popover
+          : `<button class="btn brk-btn" data-brk-open="1" title="Take a break (B)${s.nextBreakIn ? ` — next one suggested in ${s.nextBreakIn} min` : ''}"><i class="codicon codicon-coffee"></i> Break${s.nextBreakIn ? `<small>${s.nextBreakIn}m</small>` : ''}</button>`
+        : cmd('<i class="codicon codicon-coffee"></i>', 'agent36.takeBreak', [], 'icon', 'Take a break'),
       cmd('<i class="codicon codicon-refresh"></i>', 'agent36.refresh', [], 'icon', 'Refresh everything'),
       deck ? `<button class="btn icon" data-help="1" title="Keyboard shortcuts (?)"><i class="codicon codicon-question"></i></button>` : '',
       cmd('<i class="codicon codicon-gear"></i>', 'agent36.openConfig', [], 'icon', 'Workspace config (.mission-control.json)'),
@@ -317,6 +323,8 @@ window.addEventListener('message', (e) => {
   } else if (m?.type === 'deployConnect') {
     onConnectReply(m);
     if (S) renderPop(S);
+  } else if (m?.type === 'widgetProbe') {
+    if (onWidgetProbe(m) && S) renderPop(S);
   } else if (m?.type === 'templateContext') {
     onTemplateContext(m);
   } else if (m?.type === 'sound') {
@@ -705,6 +713,8 @@ document.addEventListener('keydown', (e) => {
     toggleHelp();
   } else if (!typing && (e.key === 'b' || e.key === 'B') && MODE === 'full' && !S?.breakTime) {
     document.querySelector<HTMLElement>('[data-brk-open]')?.click();
+  } else if (!typing && (e.key === 'w' || e.key === 'W') && MODE === 'full' && !S?.breakTime && S?.hasWorkspace) {
+    post({ type: 'work', op: S.work ? 'stop' : 'start' });
   }
 });
 
@@ -719,6 +729,7 @@ function startTimers() {
     setInterval(tickAgo, 30000), // relative times, in place
     setInterval(() => render(), 60000), // time-based highlights (fresh / recent) and anything missed
     setInterval(tickClocks, 1000),
+    setInterval(tickWork, 1000), // work session: time worked and the countdown to the automatic break
     // the Git card view and the usage tile rotate on their own timers (see tickRotation)
     setInterval(() => {
       if (tickRotation(S)) scheduleRender(true);

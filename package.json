@@ -220,6 +220,23 @@
         "category": "Agent36"
       },
       {
+        "command": "agent36.startWork",
+        "title": "Start Work Session (automatic breaks)",
+        "category": "Agent36",
+        "icon": "$(play)"
+      },
+      {
+        "command": "agent36.stopWork",
+        "title": "Stop Work Session",
+        "category": "Agent36",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "agent36.toggleWork",
+        "title": "Start / Stop Work Session",
+        "category": "Agent36"
+      },
+      {
         "command": "agent36.openSession",
         "title": "Open Claude Session",
         "category": "Agent36"
@@ -467,7 +484,7 @@
           "type": "number",
           "default": 50,
           "minimum": 0,
-          "description": "Suggest a break after this many minutes of focus (0 turns reminders off). The status bar shows the countdown."
+          "description": "Minutes of focus between breaks (0 turns it off). In a work session (Agent36: Start Work Session) a break starts by itself at this rhythm; otherwise a reminder asks. The status bar shows the countdown."
         },
         "agent36.sound": {
           "type": "boolean",
