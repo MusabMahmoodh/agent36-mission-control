@@ -1,6 +1,6 @@
 # Configuration
 
-Mission Control works with zero configuration. Everything below is optional.
+Vibenaut works with zero configuration. Everything below is optional.
 
 ## Settings
 
@@ -12,7 +12,7 @@ Mission Control works with zero configuration. Everything below is optional.
 | `agent36.refreshSeconds` | `60` | Poll interval for PRs, CI and deployments (min 20) |
 | `agent36.notifications.toasts` | `important` | `important` (failures + agents that need you), `all`, `off` |
 | `agent36.fixWith` | `tab` | Where **Fix with agent** runs: `tab`, `terminal`, `worktree` |
-| `agent36.agentMode.applyTheme` | `false` | Switch VS Code to the matching Agent36 color theme in Agent Mode |
+| `agent36.agentMode.applyTheme` | `false` | Switch VS Code to the matching Vibenaut color theme in Agent Mode |
 | `agent36.break.minutes` | `5` | Default break length in minutes |
 | `agent36.break.animation` | `random` | `random`, `blackhole`, `shatter`, `warp` |
 | `agent36.break.remindEvery` | `50` | Suggest a break after this many minutes of focus (`0` = off) |
@@ -58,21 +58,21 @@ Widget files live in `<workspace>/.mission-control/widgets/<id>.widget.json` (pr
 
 ## Tokens
 
-Tokens are stored in VS Code **SecretStorage** (your OS keychain), never in settings or files. **Agent36: Forget Stored Token…** removes one. GitHub uses VS Code's built-in authentication; sign out from the Accounts menu.
+Tokens are stored in VS Code **SecretStorage** (your OS keychain), never in settings or files. **Vibenaut: Forget Stored Token…** removes one. GitHub uses VS Code's built-in authentication; sign out from the Accounts menu.
 
 ## Live agent hooks
 
-**Agent36: Install Claude Code Live Hooks** adds `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `UserPromptSubmit` and `SessionStart` hooks to `.claude/settings.local.json` (personal, not committed). Each hook appends one JSON line to `~/.claude/agent36-events.jsonl` and always exits 0, so it can never block or slow the agent. The file rotates at 5 MB.
+**Vibenaut: Install Claude Code Live Hooks** adds `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `UserPromptSubmit` and `SessionStart` hooks to `.claude/settings.local.json` (personal, not committed). Each hook appends one JSON line to `~/.claude/agent36-events.jsonl` and always exits 0, so it can never block or slow the agent. The file rotates at 5 MB.
 
 Environment overrides: `CLAUDE_CONFIG_DIR` (where Claude Code keeps transcripts) and `AGENT36_EVENTS_FILE` (the event feed path).
 
 ## Commands
 
-All commands are in the Command Palette under **Agent36**:
+All commands are in the Command Palette under **Vibenaut**:
 
 | Command | Shortcut |
 |---|---|
-| Open Mission Control | <kbd>Ctrl+Alt+M</kbd> |
+| Open Vibenaut | <kbd>Ctrl+Alt+M</kbd> |
 | Open Notifications | <kbd>Ctrl+Alt+I</kbd> |
 | Ask an Agent… (command bar) | <kbd>Ctrl+Alt+K</kbd> |
 | Launch New Agent… | <kbd>Ctrl+Alt+N</kbd> |

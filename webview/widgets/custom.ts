@@ -345,7 +345,7 @@ export function addWidgetBody(s: MissionState) {
   if (w.step === 'kind')
     return `<p class="cn-lead">What do you want to add? Everything becomes a small JSON file the dashboard draws and checks against strict rules, so it can't break anything.</p>
       <div class="aw-kinds">${kindCard(KINDS[0])}<div class="aw-group">Apps with live data</div>${kindCard(KINDS[1])}${kindCard(KINDS[2])}</div>
-      <p class="sv-note dim">Project widgets live in <code>.mission-control/widgets</code>, personal ones in <code>~/.agent36/widgets</code>. Also: <code>Agent36: Add Custom Widget</code>.</p>`;
+      <p class="sv-note dim">Project widgets live in <code>.mission-control/widgets</code>, personal ones in <code>~/.agent36/widgets</code>. Also: <code>Vibenaut: Add Custom Widget</code>.</p>`;
   if (w.step === 'details' && w.kind === 'launchers') {
     const btns = parseButtons(w.buttons);
     const checked = w.probe?.results && JSON.stringify(w.probe.urls) === JSON.stringify(btns.map((b) => b.url));

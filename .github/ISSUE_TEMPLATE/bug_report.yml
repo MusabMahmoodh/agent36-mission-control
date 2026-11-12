@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Mission Control is broken or behaves unexpectedly
+description: Something in Vibenaut is broken or behaves unexpectedly
 labels: [bug]
 body:
   - type: markdown
@@ -30,12 +30,12 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: 'Mission Control 0.3.0 · VS Code 1.95 · Claude Code 2.1 · Windows 11 / WSL Ubuntu'
+      placeholder: 'Vibenaut 0.3.0 · VS Code 1.95 · Claude Code 2.1 · Windows 11 / WSL Ubuntu'
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
       label: Logs
-      description: 'Output panel → "Agent36 Mission Control". Please remove tokens or private URLs.'
+      description: 'Output panel → "Vibenaut". Please remove tokens or private URLs.'
       render: text

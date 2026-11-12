@@ -27,7 +27,7 @@ Where notifications show up:
 - **Pop-ups** for important items: failures and agents that need you (see `agent36.notifications.toasts`).
 - **Badge** on the activity-bar icon, and a **🔔 bell** in the status bar that turns red when something failed.
 
-Snooze (`Agent36: Snooze Notifications…` or "snooze 1h" in the panel) mutes pop-ups only. The inbox keeps collecting.
+Snooze (`Vibenaut: Snooze Notifications…` or "snooze 1h" in the panel) mutes pop-ups only. The inbox keeps collecting.
 
 Items persist per workspace (the last 150).
 
@@ -72,7 +72,7 @@ The layout button in the header puts every widget in edit mode: drag a widget by
 
 ## ⊞ Custom widgets
 
-Ask for a widget and it gets built. **+ Add widget** (in Customize layout, in the **Agents** menu, or `Agent36: Add Custom Widget…`) is a short wizard with two kinds. **Launchers**: buttons that open your apps beside VS Code; type app names or URLs, the wizard probes each page and shows the ones that allow it inside the card (YouTube and Spotify players, Figma, Loom, your own apps), while apps that block frames (Discord, Slack, Gmail, GitHub, Jira, Notion…) get a button and a hint about how their live data could come in; added instantly, no agent. **Apps** with live data: **tool-backed** (the app exposes REST or a CLI; you say what to show and where the data comes from, an agent wires it up) or **custom** (anything else, including email and calendar through your claude.ai connectors; the agent interviews you first, one question at a time, agrees a plan, then builds). Widgets live in this project (`.mission-control/widgets/`) or every project (`~/.agent36/widgets/`); agent-built ones can use Claude Code or Copilot. Every widget is a small JSON file the dashboard validates strictly and draws with one of eight views: **list**, **stats**, **table**, **progress**, **links**, **launchers**, **text**, **browser**. Data comes from a `command` (a script in the repo, with `.env` loaded), an **https** URL (with a dotted-path `map` for any JSON API and secrets by name), a `file`, Claude Code run headless on an interval (`agent`, which is how email and calendar work through your claude.ai connectors), or inline `static` data.
+Ask for a widget and it gets built. **+ Add widget** (in Customize layout, in the **Agents** menu, or `Vibenaut: Add Custom Widget…`) is a short wizard with two kinds. **Launchers**: buttons that open your apps beside VS Code; type app names or URLs, the wizard probes each page and shows the ones that allow it inside the card (YouTube and Spotify players, Figma, Loom, your own apps), while apps that block frames (Discord, Slack, Gmail, GitHub, Jira, Notion…) get a button and a hint about how their live data could come in; added instantly, no agent. **Apps** with live data: **tool-backed** (the app exposes REST or a CLI; you say what to show and where the data comes from, an agent wires it up) or **custom** (anything else, including email and calendar through your claude.ai connectors; the agent interviews you first, one question at a time, agrees a plan, then builds). Widgets live in this project (`.mission-control/widgets/`) or every project (`~/.agent36/widgets/`); agent-built ones can use Claude Code or Copilot. Every widget is a small JSON file the dashboard validates strictly and draws with one of eight views: **list**, **stats**, **table**, **progress**, **links**, **launchers**, **text**, **browser**. Data comes from a `command` (a script in the repo, with `.env` loaded), an **https** URL (with a dotted-path `map` for any JSON API and secrets by name), a `file`, Claude Code run headless on an interval (`agent`, which is how email and calendar work through your claude.ai connectors), or inline `static` data.
 
 A widget that runs a command or Claude asks you to **Allow** it once. A file that breaks a rule (HTML, an unknown key, a secret, a non-https URL, a path outside the workspace, an oversize payload) becomes an error card with the reason, **Fix with agent** and **Open file**; the rest of the dashboard is unaffected. Custom widgets are movable, hideable, resizable and expandable like the built-ins. The full spec, the hard rules and examples are in [custom-widgets.md](custom-widgets.md).
 
@@ -129,11 +129,11 @@ The filter box searches all file paths.
 
 ## ☕ Breaks
 
-Supervising agents is sustained attention. Mission Control nudges you to step away, and makes stepping away fun.
+Supervising agents is sustained attention. Vibenaut nudges you to step away, and makes stepping away fun.
 
 ![Black hole](assets/break-blackhole.gif) ![Shatter](assets/break-shatter.gif)
 
-- **Take a break** from the ☕ button in the dashboard header (or press <kbd>B</kbd>), the ☕ status-bar item, or `Agent36: Take a Break…`. Pick a length (5, 10, 15, 25 minutes or any number up to 240) and an exit effect:
+- **Take a break** from the ☕ button in the dashboard header (or press <kbd>B</kbd>), the ☕ status-bar item, or `Vibenaut: Take a Break…`. Pick a length (5, 10, 15, 25 minutes or any number up to 240) and an exit effect:
   - **Black hole**: the dashboard spirals into a singularity with a glowing accretion disk.
   - **Shatter**: the screen cracks from an impact point and the pieces fall away.
   - **Warp**: a jump to hyperspace.
@@ -155,7 +155,7 @@ Supervising agents is sustained attention. Mission Control nudges you to step aw
 ```
 ┌──────────────────────────┬─────────────────────┐
 │                          │   Claude Code       │  ⅔
-│     Mission Control      ├─────────────────────┤
+│     Vibenaut      ├─────────────────────┤
 │                          │   agent shell       │  ⅓
 └──────────────────────────┴─────────────────────┘
 ```
@@ -173,7 +173,7 @@ It closes the side bar and panel, turns off the minimap and breadcrumbs, and app
 | **Matrix** | Phosphor-green terminal |
 | **Daylight** | Clean light theme |
 
-Click a swatch in the dashboard header, or run **Agent36: Select Theme…**, which also offers to switch VS Code to the matching color theme. `auto` (the default) matches your editor: if you use one of the Agent36 color themes the dashboard takes that look, otherwise it uses your theme's own colors.
+Click a swatch in the dashboard header, or run **Vibenaut: Select Theme…**, which also offers to switch VS Code to the matching color theme. `auto` (the default) matches your editor: if you use one of the Vibenaut color themes the dashboard takes that look, otherwise it uses your theme's own colors.
 
 ![Themes](assets/themes.png)
 

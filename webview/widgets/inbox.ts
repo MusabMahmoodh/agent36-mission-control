@@ -128,5 +128,5 @@ export function renderNotifCenter(s: MissionState) {
     .map(([name, items]) => `<div class="nc-group"><div class="sub-h">${name} <span class="dim">· ${items.length}</span></div>${items.slice(0, 80).map(noteHtml).join('')}</div>`)
     .join('');
   setHtml('nc-list', html || `<div class="empty">${s.inbox.length ? 'Nothing here for this filter.' : `<div class="nc-empty-orb"></div>${EMPTY}`}</div>`);
-  setHtml('nc-foot', `<a class="btn xs" data-open-dash="1">⤢ Open Mission Control</a><span class="dim">${s.workspace}</span>`);
+  setHtml('nc-foot', `<a class="btn xs" data-open-dash="1">⤢ Open Vibenaut</a><span class="dim">${s.workspace}</span>`);
 }

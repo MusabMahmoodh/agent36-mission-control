@@ -31,7 +31,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           awk -v v="$VERSION" 'index($0, "## " v) == 1 {f=1; next} /^## /{f=0} f' CHANGELOG.md > notes.md
           echo -e "\n**Install:** download the \`.vsix\` below, then \`code --install-extension agent36-mission-control.vsix\`" >> notes.md
-          gh release create "${GITHUB_REF_NAME}" *.vsix --title "Mission Control ${GITHUB_REF_NAME}" --notes-file notes.md
+          gh release create "${GITHUB_REF_NAME}" *.vsix --title "Vibenaut ${GITHUB_REF_NAME}" --notes-file notes.md
       - name: Publish to VS Code Marketplace
         if: env.VSCE_PAT != ''
         run: npx @vscode/vsce publish --packagePath *.vsix -p "$VSCE_PAT"

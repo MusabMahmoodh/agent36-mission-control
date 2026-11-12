@@ -8,7 +8,7 @@
 
 ## Install
 
-Until Mission Control is on the Marketplace, build the `.vsix` yourself (about 20 seconds):
+Until Vibenaut is on the Marketplace, build the `.vsix` yourself (about 20 seconds):
 
 ```bash
 git clone https://github.com/MusabMahmoodh/agent36-mission-control
@@ -20,7 +20,7 @@ code --install-extension agent36-mission-control.vsix
 
 Or download the `.vsix` from the latest [GitHub Release](https://github.com/MusabMahmoodh/agent36-mission-control/releases) and run **Extensions: Install from VSIX…** from the Command Palette.
 
-Reload the window. Mission Control opens automatically (turn this off with `agent36.openOnStartup`), or press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd>.
+Reload the window. Vibenaut opens automatically (turn this off with `agent36.openOnStartup`), or press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd>.
 
 ## The first two minutes
 
@@ -39,13 +39,13 @@ You can hide the checklist at any time; it disappears on its own once every step
 
 ## Where things live
 
-- **Mission Control** (editor tab): the full dashboard.
-- **Activity bar → Mission Control**: two views. **Notifications** (with an unread badge) and a compact dashboard.
+- **Vibenaut** (editor tab): the full dashboard.
+- **Activity bar → Vibenaut**: two views. **Notifications** (with an unread badge) and a compact dashboard.
 - **Status bar**: agents, PRs and deploy health on the left; a 🔔 bell with the unread count on the right.
 
 ## Remote: WSL, SSH, Codespaces
 
-Mission Control runs where your code is, in the remote extension host, so it can read git and Claude Code's transcripts there.
+Vibenaut runs where your code is, in the remote extension host, so it can read git and Claude Code's transcripts there.
 
 - **From a terminal inside the remote window:** `code --install-extension agent36-mission-control.vsix`
 - **From a WSL shell outside VS Code:** `~/.vscode-server/bin/<commit>/bin/code-server --install-extension /path/to/agent36-mission-control.vsix`

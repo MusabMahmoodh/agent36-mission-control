@@ -1,4 +1,4 @@
-# Mission Control docs
+# Vibenaut docs
 
 | Guide | What's inside |
 |---|---|

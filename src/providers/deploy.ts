@@ -48,7 +48,7 @@ const vercel: TokenDeployProvider = {
   name: 'Vercel',
   tokenUrl: 'https://vercel.com/account/tokens',
   consoleUrl: 'https://vercel.com/dashboard',
-  tokenSteps: '1. On the Tokens page, click "Create Token".\n2. Name it "Mission Control", pick the account or team, choose an expiration.\n3. Click Create, copy the token and paste it in the next box.',
+  tokenSteps: '1. On the Tokens page, click "Create Token".\n2. Name it "Vibenaut", pick the account or team, choose an expiration.\n3. Click Create, copy the token and paste it in the next box.',
   cliToken: () => readJson([path.join(process.env.APPDATA ?? '', 'com.vercel.cli', 'Data', 'auth.json'), path.join(os.homedir(), '.local', 'share', 'com.vercel.cli', 'auth.json'), path.join(os.homedir(), 'Library', 'Application Support', 'com.vercel.cli', 'auth.json')])?.token,
   async listScopes(token) {
     const j: any = await http('https://api.vercel.com/v2/teams?limit=50', { Authorization: `Bearer ${token}` });
@@ -103,7 +103,7 @@ const netlify: TokenDeployProvider = {
   id: 'netlify',
   name: 'Netlify',
   tokenUrl: 'https://app.netlify.com/user/applications#personal-access-tokens',
-  tokenSteps: '1. On the page that opens, find "Personal access tokens" (not "OAuth applications") and click "New access token".\n2. Description: "Mission Control". Expiration: your choice.\n3. Click "Generate token", copy it (it starts with nfp_) and paste it in the next box.',
+  tokenSteps: '1. On the page that opens, find "Personal access tokens" (not "OAuth applications") and click "New access token".\n2. Description: "Vibenaut". Expiration: your choice.\n3. Click "Generate token", copy it (it starts with nfp_) and paste it in the next box.',
   tokenPrefix: 'nfp_',
   cliToken() {
     const j = readJson([path.join(process.env.APPDATA ?? '', 'netlify', 'Config', 'config.json'), path.join(os.homedir(), '.config', 'netlify', 'config.json'), path.join(os.homedir(), 'Library', 'Preferences', 'netlify', 'config.json'), path.join(os.homedir(), '.netlify', 'config.json')]);
@@ -134,7 +134,7 @@ const render: TokenDeployProvider = {
   id: 'render',
   name: 'Render',
   tokenUrl: 'https://dashboard.render.com/u/settings#api-keys',
-  tokenSteps: '1. On Account Settings, find "API Keys" and click "Create API Key".\n2. Name it "Mission Control".\n3. Copy the key (it starts with rnd_) and paste it in the next box.',
+  tokenSteps: '1. On Account Settings, find "API Keys" and click "Create API Key".\n2. Name it "Vibenaut".\n3. Copy the key (it starts with rnd_) and paste it in the next box.',
   tokenPrefix: 'rnd_',
   consoleUrl: 'https://dashboard.render.com',
   async listProjects(token) {

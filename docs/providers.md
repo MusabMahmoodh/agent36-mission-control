@@ -1,6 +1,6 @@
 # Providers & integrations
 
-Mission Control is built to be extended. Most integrations take one file and a few dozen lines.
+Vibenaut is built to be extended. Most integrations take one file and a few dozen lines.
 
 ## Add a deployment platform
 
@@ -55,7 +55,7 @@ Action kinds: `url`, `fix` (launches an agent with `prompt`), `review` (multi-di
 
 ## Add a coding agent
 
-- **Buttons:** add the extension id to `KNOWN` in [`src/agents/registry.ts`](../src/agents/registry.ts). If you omit `actions`, Mission Control opens the extension's view container.
+- **Buttons:** add the extension id to `KNOWN` in [`src/agents/registry.ts`](../src/agents/registry.ts). If you omit `actions`, Vibenaut opens the extension's view container.
 - **Live activity:** follow `ClaudeWatcher`. Read whatever the agent persists (logs, transcripts, a local API), map it to `AgentSession` / `AgentEvent`, and merge the sessions in `Controller.fire()`. Pull requests that tail transcripts of other agents are very welcome.
 
 ## Add a theme

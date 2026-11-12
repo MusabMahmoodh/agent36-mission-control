@@ -21,9 +21,9 @@ export interface AuthoringPaths {
 
 export function authoringDoc(p: AuthoringPaths): string {
   const node = process.platform === 'win32' ? 'node' : 'node';
-  return `# Custom widgets for Agent36 Mission Control (spec v1)
+  return `# Custom widgets for Vibenaut (spec v1)
 
-You are adding a widget to the Mission Control dashboard in VS Code. **A widget is a JSON file; you never
+You are adding a widget to the Vibenaut dashboard in VS Code. **A widget is a JSON file; you never
 write extension code.** The extension validates the file strictly and draws it with a generic renderer.
 Anything outside the rules below is rejected and shown as an error card, so follow them exactly.
 
@@ -131,7 +131,7 @@ Each has a \`label\` (+ optional \`icon\`) and exactly one of: \`"url": "https:/
    \`${node} "${p.validator}" <path-to>/<id>.widget.json --run\`
    (\`--run\` executes \`static\`, \`file\`, \`command\` and \`http\` sources; add \`--agent\` to also run an \`agent\` source, which costs usage.)
    It prints the first problem it finds, or the validated data. Exit code 0 means valid.
-3. In VS Code, **Agent36: Validate Custom Widget** does the same for an installed widget.
+3. In VS Code, **Vibenaut: Validate Custom Widget** does the same for an installed widget.
 4. For a \`command\` or \`agent\` widget, the user clicks **Allow** on the card once; the data appears after the first run.
 
 ## Examples
@@ -212,21 +212,21 @@ export function authoringPrompt(ask: string, scope: 'project' | 'user', p: Autho
     .join('\n');
   let head: string;
   if (kind === 'launchers')
-    head = `Add a **launchers** widget to my Mission Control dashboard: buttons that open apps or pages beside VS Code, and, where a site allows
+    head = `Add a **launchers** widget to my Vibenaut dashboard: buttons that open apps or pages beside VS Code, and, where a site allows
 framing, the page inside the card. What I want: **${ask.trim()}**
 ${known ? `\nWhat I already answered:\n${known}\n` : ''}
 ${where} Use \`"view": "launchers"\` (static links) or, for a page that allows embedding, \`"view": "browser"\` with a \`browser\` source (YouTube
 needs an /embed URL). Check the "Well-known apps" table: if an app can't be framed, keep it as a launcher button and tell me how its live data
 could come in as an app. Validate before you finish.`;
   else if (kind === 'tool')
-    head = `Add a **tool-backed app** widget to my Mission Control dashboard. It should show: **${ask.trim()}**
+    head = `Add a **tool-backed app** widget to my Vibenaut dashboard. It should show: **${ask.trim()}**
 ${known ? `\nWhat I already answered:\n${known}\n` : ''}
 ${where} Pick the source that fits: \`http\` + \`map\` for an API (secrets by name only), a \`command\` with a small script for a CLI or anything
 local (repo, npm, git, files), an \`agent\` source when the data lives in my email, calendar or another claude.ai connector. Choose the view
 that fits the data, keep the title short, and validate with the command in "How to test" before you finish. If something important is
 unclear (which API, which account, which repo), ask me before writing the file.`;
   else
-    head = `Add a **custom** widget to my Mission Control dashboard. What I want: **${ask.trim()}**
+    head = `Add a **custom** widget to my Vibenaut dashboard. What I want: **${ask.trim()}**
 ${known ? `\nWhat I already answered:\n${known}\n` : ''}
 ${where} ${details.interview === 'no' ? 'Build it directly from the guide below; ask only if something is genuinely unclear.' : 'Before writing anything, interview me following "Custom apps: interview first" in the guide below: one question at a time, skip the ones already answered above, then a 3-line plan, wait for my OK, then build and validate.'}`;
   return `${head}
@@ -239,7 +239,7 @@ ${doc}`;
 
 /** The prompt behind "Fix with agent" on an error card. */
 export function fixPrompt(file: string, error: string, dir: string): string {
-  return `The Mission Control custom widget file ${file} isn't valid. The dashboard rejected it with:
+  return `The Vibenaut custom widget file ${file} isn't valid. The dashboard rejected it with:
 
     ${error}
 

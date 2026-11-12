@@ -375,11 +375,11 @@ proc.kill();
 await sleep(600);
 
 // ───────────────────────────────────────────── gallery
-const gallery = `<!doctype html><html><head><meta charset=utf-8><title>Mission Control · preview</title>
+const gallery = `<!doctype html><html><head><meta charset=utf-8><title>Vibenaut · preview</title>
 <style>body{margin:0;background:#05070d;color:#c7d5f0;font:14px system-ui,sans-serif}header{padding:28px 32px 8px}h1{margin:0;font-size:22px;color:#fff}p{color:#7186a8}
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:22px;padding:16px 32px 48px}figure{margin:0;background:#0b1222;border:1px solid #1e2a44;border-radius:14px;overflow:hidden}
 figure img{width:100%;display:block;background:#000;cursor:zoom-in}figcaption{padding:12px 14px}figcaption b{color:#fff;display:block;margin-bottom:3px}</style></head>
-<body><header><h1>Agent36 Mission Control — preview</h1><p>Generated ${new Date().toLocaleString()} from the current build with mock data · regenerate with <code>npm run preview</code></p></header>
+<body><header><h1>Vibenaut — preview</h1><p>Generated ${new Date().toLocaleString()} from the current build with mock data · regenerate with <code>npm run preview</code></p></header>
 <main>${made.map((m) => `<figure><a href="${m.file}" target="_blank"><img src="${m.file}" loading="lazy"/></a><figcaption><b>${m.title}</b>${m.desc}</figcaption></figure>`).join('')}</main></body></html>`;
 fs.writeFileSync(path.join(OUT, 'index.html'), gallery);
 try { fs.rmSync(tmpProfile, { recursive: true, force: true }); } catch {}

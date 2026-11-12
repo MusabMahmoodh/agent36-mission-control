@@ -66,9 +66,7 @@ body[data-theme='vscode'] .card { border-radius: var(--radius); background: var(
 
 /* header */
 body[data-theme='vscode'] .brand-title { background: none; color: var(--vscode-foreground); -webkit-text-fill-color: currentColor; letter-spacing: 0.08em; font-size: 13px; font-weight: 600; }
-body[data-theme='vscode'] .logo { width: 28px; height: 28px; background: var(--vscode-textLink-foreground); }
-body[data-theme='vscode'] .logo span { background: var(--vscode-editor-background); }
-body[data-theme='vscode'] .logo span::after { background: var(--vscode-textLink-foreground); animation: none; inset: 8px; }
+body[data-theme='vscode'] .logo { width: 28px; height: 28px; }
 body[data-theme='vscode'] .brand-sub { font-family: var(--sans); font-size: 12px; }
 body[data-theme='vscode'] .brand-sub .branch { color: var(--dim); }
 body[data-theme='vscode'] .hud { margin-bottom: 12px; }

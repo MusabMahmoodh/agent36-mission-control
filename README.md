@@ -1,13 +1,16 @@
 <div align="center">
 
-<img src="media/icon.png" width="112" alt="Agent36 Mission Control logo" />
+<img src="media/nau.png" width="140" alt="Nau, the Vibenaut nautilus" />
 
-# Agent36 Mission Control
+# Vibenaut
 
-### The cockpit for agent-first development in VS Code.
+### Vibe code without the chaos.
 
-Your coding agents write the code. Mission Control shows you **what needs you**:<br/>
-red CI, failed deploys, an agent waiting for permission, and which parts of the codebase are changing right now.
+The cockpit for Claude Code, Codex, Copilot and every other agent, right inside VS Code.<br/>
+It shows you **what needs you**: the agent waiting for a "yes", red CI, a failed deploy, a site that went down.<br/>
+It starts small and grows a new widget every time you need one.
+
+<sub>Formerly Agent36 Mission Control. Settings, commands and saved layouts carry over unchanged.</sub>
 
 [![CI](https://github.com/MusabMahmoodh/agent36-mission-control/actions/workflows/ci.yml/badge.svg)](https://github.com/MusabMahmoodh/agent36-mission-control/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22d3ee.svg)](LICENSE)
@@ -17,7 +20,7 @@ red CI, failed deploys, an agent waiting for permission, and which parts of the 
 
 [**Quick start**](#-quick-start) · [**Features**](#-features) · [**Docs**](docs/) · [**Roadmap**](#-roadmap) · [**Contributing**](CONTRIBUTING.md)
 
-<img src="docs/assets/demo.gif" alt="Mission Control: an agent works, CI fails, the inbox offers a one-click fix, the fix ships, and the theme cycles" width="100%" />
+<img src="docs/assets/demo.gif" alt="Vibenaut: an agent works, CI fails, the inbox offers a one-click fix, the fix ships, and the theme cycles" width="100%" />
 
 </div>
 
@@ -32,7 +35,7 @@ When agents write most of the code, your job shifts from **typing** to **supervi
 - *Is production healthy after the last merge?*
 - *What is the agent actually touching, and should I review it?*
 
-Answering those means hopping between the terminal, GitHub, Vercel and five editor tabs. **Mission Control puts all of it on one screen inside VS Code, and turns almost every problem into a one-click hand-off back to an agent.**
+Answering those means hopping between the terminal, GitHub, Vercel and five editor tabs. **Vibenaut puts all of it on one screen inside VS Code, and turns almost every problem into a one-click hand-off back to an agent.**
 
 ## ✨ Features
 
@@ -103,7 +106,7 @@ Or press **▶ Start work** (or <kbd>W</kbd>) and let the rhythm run itself: the
 Type a task and press <kbd>Enter</kbd>. The agent runs in a **Claude tab**, a **terminal**, or an **isolated git worktree** on its own branch, so parallel agents never collide. Press <kbd>/</kbd> from anywhere in the dashboard to jump to it.
 
 ### ▤ Sessions board
-Put Mission Control beside a Claude tab and it stops being a dashboard: at 980px or narrower it becomes a **board of sessions**, nothing else. One card per running session, the one that needs you on top, then the ones that went quiet, then the busy ones. Each card answers "how is it doing?": what it is doing now, the time on this turn, plan progress with the current and next step, files and diff size, actions and pace. Click a card for its live view and steps. The **Sessions** button in the header brings the board up at any width; **Dashboard** takes you back.
+Put Vibenaut beside a Claude tab and it stops being a dashboard: at 980px or narrower it becomes a **board of sessions**, nothing else. One card per running session, the one that needs you on top, then the ones that went quiet, then the busy ones. Each card answers "how is it doing?": what it is doing now, the time on this turn, plan progress with the current and next step, files and diff size, actions and pace. Click a card for its live view and steps. The **Sessions** button in the header brings the board up at any width; **Dashboard** takes you back.
 
 ### ◧ Agent Mode
 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>A</kbd> switches VS Code into a layout built for supervising agents:
@@ -111,7 +114,7 @@ Put Mission Control beside a Claude tab and it stops being a dashboard: at 980px
 ```
 ┌──────────────────────────┬─────────────────────┐
 │                          │   Claude Code       │  ⅔
-│     Mission Control      ├─────────────────────┤
+│     Vibenaut      ├─────────────────────┤
 │                          │   terminal          │  ⅓
 └──────────────────────────┴─────────────────────┘
 ```
@@ -122,7 +125,7 @@ Clutter is hidden and the matching color theme is applied. Press it again to res
 GitHub or GitLab (including self-hosted) pull requests show CI status, reviews, an **AGENT** badge on bot-authored PRs, and filters. Deployments from **Vercel, Netlify, Render, GitHub Actions and GitLab CI** highlight production and link to the live URL and logs.
 
 ### 🎨 Your theme, or one of ours
-By default Mission Control matches your VS Code color theme. Prefer something louder? **Neon · Aurora · Ember · Matrix · Daylight** each theme the dashboard *and* ship a matching full VS Code color theme. Switch with the swatches in the header.
+By default Vibenaut matches your VS Code color theme. Prefer something louder? **Neon · Aurora · Ember · Matrix · Daylight** each theme the dashboard *and* ship a matching full VS Code color theme. Switch with the swatches in the header.
 
 <img src="docs/assets/themes.png" alt="Themes: Neon, Aurora, Ember, Matrix, Daylight" width="100%" />
 
@@ -139,7 +142,7 @@ npm install && npm run package
 code --install-extension agent36-mission-control.vsix
 ```
 
-Reload VS Code. Mission Control opens on startup, and the **Get started** checklist in the inbox walks you through setup in about two minutes:
+Reload VS Code. Vibenaut opens on startup, and the **Get started** checklist in the inbox walks you through setup in about two minutes:
 
 1. **Connect GitHub** (uses your VS Code account, no token) or GitLab
 2. **Connect a deployment platform**: Vercel, Netlify or Render (GitHub Actions / GitLab CI work automatically)
@@ -153,7 +156,7 @@ Reload VS Code. Mission Control opens on startup, and the **Get started** checkl
 | Keys | |
 |---|---|
 | <kbd>/</kbd> · <kbd>Ctrl+Alt+K</kbd> | Ask an agent (command bar) |
-| <kbd>Ctrl+Alt+M</kbd> | Open Mission Control |
+| <kbd>Ctrl+Alt+M</kbd> | Open Vibenaut |
 | <kbd>Ctrl+Alt+I</kbd> | Open notifications |
 | <kbd>Ctrl+Alt+A</kbd> | Toggle Agent Mode |
 | <kbd>Ctrl+Alt+N</kbd> | Launch an agent (tab · terminal · worktree · Codex · any CLI) |
@@ -212,4 +215,4 @@ The ideas come from the best agent-first tools: the agent inbox (Antigravity's A
 
 [MIT](LICENSE) © Musab Mahmoodh
 
-<div align="center"><sub>If Mission Control saves you a context switch, a ⭐ helps others find it.</sub></div>
+<div align="center"><sub>If Vibenaut saves you a context switch, a ⭐ helps others find it.</sub></div>

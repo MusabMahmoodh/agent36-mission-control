@@ -26,7 +26,7 @@ const P: Record<string, { name: string; url: string; prefix?: string; page: stri
     page: 'User settings → Applications',
     button: 'New access token',
     sketch: ['OAuth applications', 'Personal access tokens', 'Authorized applications'],
-    steps: ['Find the <b>Personal access tokens</b> box (not <i>OAuth applications</i>) and click <b>New access token</b>.', 'Description: <code>Mission Control</code>. Expiration: your choice.', 'Click <b>Generate token</b> and copy it. It starts with <code>nfp_</code>.'],
+    steps: ['Find the <b>Personal access tokens</b> box (not <i>OAuth applications</i>) and click <b>New access token</b>.', 'Description: <code>Vibenaut</code>. Expiration: your choice.', 'Click <b>Generate token</b> and copy it. It starts with <code>nfp_</code>.'],
   },
   vercel: {
     name: 'Vercel',
@@ -34,7 +34,7 @@ const P: Record<string, { name: string; url: string; prefix?: string; page: stri
     page: 'Account Settings → Tokens',
     button: 'Create Token',
     sketch: ['Create Token'],
-    steps: ['Click <b>Create Token</b>.', 'Name: <code>Mission Control</code>. Scope: your account or team. Pick an expiration.', 'Click <b>Create</b> and copy the token.'],
+    steps: ['Click <b>Create Token</b>.', 'Name: <code>Vibenaut</code>. Scope: your account or team. Pick an expiration.', 'Click <b>Create</b> and copy the token.'],
   },
   render: {
     name: 'Render',
@@ -43,7 +43,7 @@ const P: Record<string, { name: string; url: string; prefix?: string; page: stri
     page: 'Account Settings → API Keys',
     button: 'Create API Key',
     sketch: ['API Keys'],
-    steps: ['Find <b>API Keys</b> and click <b>Create API Key</b>.', 'Name: <code>Mission Control</code>.', 'Copy the key. It starts with <code>rnd_</code>.'],
+    steps: ['Find <b>API Keys</b> and click <b>Create API Key</b>.', 'Name: <code>Vibenaut</code>.', 'Copy the key. It starts with <code>rnd_</code>.'],
   },
 };
 
@@ -103,7 +103,7 @@ export function connectBody(s: MissionState) {
       .join('')}<a class="cn-card" data-cmd="agent36.connectDeploy" data-args='["github-actions"]'><b>GitHub Actions</b><small>uses your GitHub sign-in</small></a><a class="cn-card" data-cmd="agent36.connectDeploy" data-args='["gitlab-ci"]'><b>GitLab CI</b><small>uses your GitLab token</small></a></div>`;
   const auth = s.deployAuth?.[st.provider!] ?? { saved: false, cli: false };
   if (st.step === 'how')
-    return `${err}<p class="cn-lead">Mission Control reads your ${esc(p.name)} deploys (status, commit, links) with a personal access token. Pick the quickest way:</p>
+    return `${err}<p class="cn-lead">Vibenaut reads your ${esc(p.name)} deploys (status, commit, links) with a personal access token. Pick the quickest way:</p>
       ${auth.cli ? `<a class="cn-opt rec" data-cn="use" data-v="cli"><i class="codicon codicon-terminal"></i><span><b>Use your ${esc(p.name)} CLI login</b><small>You are already signed in on this machine. Nothing to copy.</small></span>${busy('cli')}</a>` : ''}
       ${auth.saved ? `<a class="cn-opt ${auth.cli ? '' : 'rec'}" data-cn="use" data-v="saved"><i class="codicon codicon-key"></i><span><b>Use the token you saved earlier</b><small>From another project on this machine.</small></span>${busy('saved')}</a>` : ''}
       <a class="cn-opt ${auth.cli || auth.saved ? '' : 'rec'}" data-cn="step" data-v="token"><i class="codicon codicon-add"></i><span><b>Create a token</b><small>About a minute, on ${esc(p.name)}'s website. We'll guide you.</small></span></a>`;

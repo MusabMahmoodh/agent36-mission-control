@@ -4,7 +4,7 @@ import { writeFileSync, mkdirSync } from 'fs';
 
 const PALETTES = {
   neon: {
-    name: 'Agent36 Neon', type: 'dark',
+    name: 'Vibenaut Neon', type: 'dark',
     bg0: '#05070d', bg1: '#070b14', bg2: '#0b1222', hl: '#0e172a',
     fg: '#d6e2fb', fg2: '#a9bbdb', dim: '#7f95bb', muted: '#5b6f92', faint: '#2a3a58', comment: '#4b5d80',
     accent: '#22d3ee', accent2: '#e879f9', green: '#34d399', amber: '#fbbf24', red: '#fb7185', blue: '#60a5fa', violet: '#a78bfa',
@@ -12,7 +12,7 @@ const PALETTES = {
     button: '#0e7490',
   },
   aurora: {
-    name: 'Agent36 Aurora', type: 'dark',
+    name: 'Vibenaut Aurora', type: 'dark',
     bg0: '#040a0c', bg1: '#061013', bg2: '#0b1b1f', hl: '#0d2024',
     fg: '#d9f5ef', fg2: '#a9d6cd', dim: '#7fb0a7', muted: '#5a8a82', faint: '#1f3d39', comment: '#4c7a73',
     accent: '#2dd4bf', accent2: '#a78bfa', green: '#4ade80', amber: '#fcd34d', red: '#fb7185', blue: '#38bdf8', violet: '#c4b5fd',
@@ -20,7 +20,7 @@ const PALETTES = {
     button: '#0f766e',
   },
   ember: {
-    name: 'Agent36 Ember', type: 'dark',
+    name: 'Vibenaut Ember', type: 'dark',
     bg0: '#0b0705', bg1: '#110b08', bg2: '#1a110c', hl: '#1f140e',
     fg: '#f8e7da', fg2: '#dcc2ae', dim: '#b1927b', muted: '#8a6f5c', faint: '#3d2b20', comment: '#7a5f4d',
     accent: '#fb923c', accent2: '#f43f5e', green: '#a3e635', amber: '#fcd34d', red: '#f87171', blue: '#fbbf24', violet: '#f9a8d4',
@@ -28,7 +28,7 @@ const PALETTES = {
     button: '#c2410c',
   },
   matrix: {
-    name: 'Agent36 Matrix', type: 'dark',
+    name: 'Vibenaut Matrix', type: 'dark',
     bg0: '#010402', bg1: '#030905', bg2: '#06130b', hl: '#08180e',
     fg: '#c8f7d4', fg2: '#9fdcb2', dim: '#6fae83', muted: '#4c8a60', faint: '#173322', comment: '#3f7552',
     accent: '#22c55e', accent2: '#a3e635', green: '#4ade80', amber: '#facc15', red: '#f87171', blue: '#4ade80', violet: '#86efac',
@@ -36,7 +36,7 @@ const PALETTES = {
     button: '#15803d',
   },
   daylight: {
-    name: 'Agent36 Daylight', type: 'light',
+    name: 'Vibenaut Daylight', type: 'light',
     bg0: '#eef2f8', bg1: '#ffffff', bg2: '#f4f7fb', hl: '#f1f5fb',
     fg: '#1e293b', fg2: '#334155', dim: '#55657e', muted: '#64748b', faint: '#cbd5e1', comment: '#94a3b8',
     accent: '#0891b2', accent2: '#c026d3', green: '#059669', amber: '#b45309', red: '#e11d48', blue: '#2563eb', violet: '#7c3aed',

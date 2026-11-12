@@ -19,7 +19,7 @@ exports.run = async function () {
   const s = api.getState();
   const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs).map((t) => t.label);
   console.log('tabs:', tabs.join(' | '));
-  assert.ok(tabs.includes('Mission Control'), 'dashboard tab open');
+  assert.ok(tabs.includes('Vibenaut'), 'dashboard tab open');
 
   console.log('workspace:', s.workspace, 'branch:', s.git.branch);
   console.log('git:', JSON.stringify({ provider: s.git.provider, repo: s.git.repo, needsAuth: s.git.needsAuth, error: s.git.error }));
@@ -92,7 +92,7 @@ exports.run = async function () {
   const g1 = vscode.window.tabGroups.all.find((g) => g.viewColumn === 1);
   const g3 = vscode.window.tabGroups.all.find((g) => g.viewColumn === 3);
   assert.ok(vscode.window.tabGroups.all.length >= 3, 'three editor groups');
-  assert.ok(g1?.tabs.some((t) => t.label === 'Mission Control'), 'dashboard on the left');
+  assert.ok(g1?.tabs.some((t) => t.label === 'Vibenaut'), 'dashboard on the left');
   assert.ok(g3?.tabs.some((t) => t.input instanceof vscode.TabInputTerminal), 'terminal bottom-right');
   await vscode.commands.executeCommand('agent36.toggleAgentMode');
   await wait(800);

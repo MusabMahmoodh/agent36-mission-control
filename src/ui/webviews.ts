@@ -24,10 +24,10 @@ export function getHtml(webview: vscode.Webview, extUri: vscode.Uri, mode: ViewM
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link href="${icons}" rel="stylesheet">
 <link href="${css}" rel="stylesheet">
-<title>Mission Control</title>
+<title>Vibenaut</title>
 </head>
 <body data-mode="${mode}" data-theme="${theme}">
-<div id="app"><div class="boot"><div class="boot-ring"></div><span>INITIALISING MISSION CONTROL</span></div></div>
+<div id="app"><div class="boot"><div class="boot-ring"></div><span>INITIALISING VIBENAUT</span></div></div>
 <script nonce="${n}" src="${js}"></script>
 </body>
 </html>`;
@@ -74,7 +74,7 @@ export class DashboardPanel implements vscode.Disposable {
     }
     const panel = vscode.window.createWebviewPanel(
       'agent36.dashboard',
-      'Mission Control',
+      'Vibenaut',
       { viewColumn: column ?? vscode.ViewColumn.One, preserveFocus },
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.joinPath(extUri, 'dist'), vscode.Uri.joinPath(extUri, 'media')] },
     );

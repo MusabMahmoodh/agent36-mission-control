@@ -15,7 +15,7 @@ Why no "the whole app inside the card" kind: most big apps (Gmail, Slack, Discor
 
 ## Adding one
 
-1. Open **Customize layout** (the layout button in the header) and click **+ Add widget**, or open the **Agents** menu, or run `Agent36: Add Custom Widget…`.
+1. Open **Customize layout** (the layout button in the header) and click **+ Add widget**, or open the **Agents** menu, or run `Vibenaut: Add Custom Widget…`.
 2. **Launchers**: type one button per line, an app name (Discord, Slack, Jira…), a URL, or `Label | https://…`. **Check & add** probes every page: each one says *shows inside* or *opens outside*, with the reason and what live data would need. YouTube, Spotify, Loom, Figma and Miro links are turned into their embed URLs. Untick "show a page inside the card" to get buttons only.
    **Apps**: a tool-backed app wants what to show plus any API URL or command you already know; a custom app wants a description and what it may need.
 3. Choose where it lives (**this project** or **every project**) and, for agent-built widgets, which agent (Claude Code by default; Copilot if installed). Launchers are written right away; apps open the agent with the full authoring guide and your answers.
@@ -102,7 +102,7 @@ These are enforced in code (`src/shared/widgets.ts`), with unit tests for each:
 ## Validating
 
 - The dashboard validates every file on change and shows the first problem in the card.
-- `Agent36: Validate Custom Widget…` re-reads a widget, runs its source once and reports.
+- `Vibenaut: Validate Custom Widget…` re-reads a widget, runs its source once and reports.
 - From a terminal (what the authoring guide tells agents to run):
 
   ```bash

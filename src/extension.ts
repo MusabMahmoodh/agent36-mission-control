@@ -52,7 +52,7 @@ class Controller implements vscode.Disposable {
   private disposables: vscode.Disposable[] = [];
   private timers: NodeJS.Timeout[] = [];
   private fireTimer?: NodeJS.Timeout;
-  private out = vscode.window.createOutputChannel('Agent36 Mission Control');
+  private out = vscode.window.createOutputChannel('Vibenaut');
   private status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1000);
   private bell = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 1000);
   private breakItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 999);
@@ -208,7 +208,7 @@ class Controller implements vscode.Disposable {
 
     const onMsg = (m: WebviewMessage, reply: (x: unknown) => void) => this.onMessage(m, reply);
     this.notifView = new SideViewProvider(this.ctx.extensionUri, 'notifications', () => this.state, onMsg, this.emitter.event, true);
-    // clicking Mission Control in the activity bar opens the dashboard itself; the sidebar stays as a compact companion
+    // clicking Vibenaut in the activity bar opens the dashboard itself; the sidebar stays as a compact companion
     const sidebar = new SideViewProvider(this.ctx.extensionUri, 'compact', () => this.state, onMsg, this.emitter.event, false, () => this.openDashboard(true));
     this.disposables.push(
       this.notifView,
@@ -228,7 +228,7 @@ class Controller implements vscode.Disposable {
     this.updateBreakItem();
 
     this.status.command = 'agent36.menu';
-    this.status.text = '$(pulse) Mission Control';
+    this.status.text = '$(pulse) Vibenaut';
     this.status.show();
 
     this.state.agents.tools = agentTools();
@@ -534,7 +534,7 @@ class Controller implements vscode.Disposable {
   private async installClaudeHooks() {
     if (!this.root) return;
     const ok = await vscode.window.showInformationMessage(
-      `Add Claude Code hooks to .claude/settings.local.json in this workspace? Each agent event is appended to ${this.hookFeed.path} (local file, nothing leaves your machine) so Mission Control shows "needs you" alerts within a second.`,
+      `Add Claude Code hooks to .claude/settings.local.json in this workspace? Each agent event is appended to ${this.hookFeed.path} (local file, nothing leaves your machine) so Vibenaut shows "needs you" alerts within a second.`,
       { modal: true },
       'Install hooks',
     );
@@ -908,7 +908,7 @@ class Controller implements vscode.Disposable {
       if (how.id === 'cli') token = cli;
       else if (how.id === 'new') {
         const open = await vscode.window.showInformationMessage(
-          `Mission Control needs a ${tp.name} personal access token to read your deploys.`,
+          `Vibenaut needs a ${tp.name} personal access token to read your deploys.`,
           { modal: true, detail: tp.tokenSteps },
           'Open token page',
           'I already have one',
@@ -967,7 +967,7 @@ class Controller implements vscode.Disposable {
       j.deploy = Array.isArray(j.deploy) ? j.deploy : [];
       j.deploy.push(entry);
     });
-    vscode.window.showInformationMessage(`${entry.label} added to Mission Control.`);
+    vscode.window.showInformationMessage(`${entry.label} added to Vibenaut.`);
     this.reloadConfig();
   }
 
@@ -1062,7 +1062,7 @@ class Controller implements vscode.Disposable {
    * Agent Mode layout:
    *   ┌──────────────────┬────────────────┐
    *   │                  │  Claude Code   │  2/3
-   *   │  Mission Control ├────────────────┤
+   *   │  Vibenaut ├────────────────┤
    *   │                  │  Terminal      │  1/3
    *   └──────────────────┴────────────────┘
    */
@@ -1247,7 +1247,7 @@ class Controller implements vscode.Disposable {
     const unread = this.inbox.unread;
     const snoozed = Date.now() < s.snoozedUntil;
     const items: (vscode.QuickPickItem & { cmd?: string })[] = [
-      { label: '$(dashboard) Open Mission Control', description: 'Ctrl+Alt+M', cmd: 'agent36.openDashboard' },
+      { label: '$(dashboard) Open Vibenaut', description: 'Ctrl+Alt+M', cmd: 'agent36.openDashboard' },
       { label: `$(bell) Notifications`, description: unread ? `${unread} unread` : 'all read', cmd: 'agent36.openNotifications' },
       { label: '$(sparkle) Ask an agent…', description: 'Ctrl+Alt+K', cmd: 'agent36.focusCommandBar' },
       { label: '$(rocket) Launch an agent…', description: 'tab · terminal · worktree', cmd: 'agent36.newAgent' },
@@ -1262,7 +1262,7 @@ class Controller implements vscode.Disposable {
       { label: '$(refresh) Refresh everything', cmd: 'agent36.refresh' },
       { label: '$(book) Get started walkthrough', cmd: 'agent36.openWalkthrough' },
     ];
-    const pick = await vscode.window.showQuickPick(items, { title: `Mission Control — ${s.workspace}`, placeHolder: 'What do you want to do?' });
+    const pick = await vscode.window.showQuickPick(items, { title: `Vibenaut — ${s.workspace}`, placeHolder: 'What do you want to do?' });
     if (pick?.cmd) await vscode.commands.executeCommand(pick.cmd);
   }
 
@@ -1275,7 +1275,7 @@ class Controller implements vscode.Disposable {
         { label: '$(color-mode) Match VS Code', description: 'Use your current color theme, fonts and icons (default)', id: NATIVE },
         ...THEMES.map((t) => ({ label: `$(symbol-color) ${t.name}`, description: t.description, id: t.id })),
       ].map((x) => ({ ...x, picked: x.id === current, detail: x.id === current ? 'current' : undefined })),
-      { title: 'Mission Control theme', placeHolder: 'Pick a look — the matching VS Code color theme can be applied too' },
+      { title: 'Vibenaut theme', placeHolder: 'Pick a look — the matching VS Code color theme can be applied too' },
     );
     if (pick) await this.applyTheme(pick.id, true);
   }
@@ -1489,7 +1489,7 @@ class Controller implements vscode.Disposable {
       const waiting = this.state.agents.sessions.filter((x) => x.status === 'waiting').length;
       const every = this.breakEvery();
       const bits = [missed ? `${missed} new notification${missed > 1 ? 's' : ''}` : 'nothing new', waiting ? `${waiting} agent${waiting > 1 ? 's' : ''} need you` : '', w && every ? `next break in ${every} min` : ''].filter(Boolean);
-      void vscode.window.showInformationMessage(`☕ Break's over — ${bits.join(' · ')}.`, 'Open Mission Control').then((p) => p && this.openDashboard());
+      void vscode.window.showInformationMessage(`☕ Break's over — ${bits.join(' · ')}.`, 'Open Vibenaut').then((p) => p && this.openDashboard());
     }
   }
 
@@ -1668,7 +1668,7 @@ class Controller implements vscode.Disposable {
       const left = every ? Math.max(0, Math.ceil((this.focusSince + every * 60_000 - Date.now()) / 1000)) : 0;
       const leftTxt = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
       this.breakItem.text = every ? `$(watch) ${workedTxt}  $(coffee) ${leftTxt}` : `$(watch) ${workedTxt}`;
-      this.breakItem.tooltip = `Work session: ${this.workSummary(w)}${every ? ` — automatic break in ${leftTxt}` : ''}. Click to take a break now; "Agent36: Stop Work Session" ends the session.`;
+      this.breakItem.tooltip = `Work session: ${this.workSummary(w)}${every ? ` — automatic break in ${leftTxt}` : ''}. Click to take a break now; "Vibenaut: Stop Work Session" ends the session.`;
       return;
     }
     this.breakItem.text = every ? `$(coffee) ${next}m` : '$(coffee)';
@@ -1696,7 +1696,7 @@ class Controller implements vscode.Disposable {
     this.bell.text = snoozed ? `$(bell-slash)${unread ? ` ${unread}` : ''}` : unread ? `$(bell-dot) ${unread}` : '$(bell)';
     this.bell.tooltip = snoozed ? `Notifications snoozed until ${new Date(s.snoozedUntil).toLocaleTimeString()}` : `${unread} unread notification${unread === 1 ? '' : 's'}`;
     this.bell.backgroundColor = unread && !snoozed && s.inbox.some((i) => !i.read && i.severity === 'error') ? new vscode.ThemeColor('statusBarItem.errorBackground') : undefined;
-    this.status.tooltip = `Mission Control — ${working} agent(s) working, ${waiting} need you, ${s.git.prs.length} open PRs, ${unread} unread`;
+    this.status.tooltip = `Vibenaut — ${working} agent(s) working, ${waiting} need you, ${s.git.prs.length} open PRs, ${unread} unread`;
     this.status.backgroundColor = waiting || failing || deployFail ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
   }
 

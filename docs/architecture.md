@@ -1,6 +1,6 @@
 # Architecture
 
-Mission Control is a regular VS Code extension: a TypeScript **controller** in the extension host and three **webviews** (dashboard, compact sidebar, notification center) that share one UI bundle. There is no server and no telemetry.
+Vibenaut is a regular VS Code extension: a TypeScript **controller** in the extension host and three **webviews** (dashboard, compact sidebar, notification center) that share one UI bundle. There is no server and no telemetry.
 
 ```
                          ┌──────────────────────────── extension host ────────────────────────────┐

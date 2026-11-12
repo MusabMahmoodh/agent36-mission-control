@@ -1,13 +1,13 @@
 {
   "name": "agent36-mission-control",
-  "displayName": "Agent36 Mission Control",
-  "description": "Agent-first cockpit for VS Code: an inbox for CI/deploy failures and agents that need you, one-click 'fix with agent', live agent activity, PRs, deployments and a living architecture tree — with a futuristic neon theme.",
+  "displayName": "Vibenaut",
+  "description": "Vibe code without the chaos. The cockpit for Claude Code and any agent: every session on one board, CI and deploy failures with one-click fixes, health checks, prompt templates, and widgets you make by asking.",
   "version": "0.5.0",
   "publisher": "agent36",
   "license": "MIT",
   "icon": "media/icon.png",
   "galleryBanner": {
-    "color": "#05070d",
+    "color": "#0b1524",
     "theme": "dark"
   },
   "repository": {
@@ -45,7 +45,9 @@
     "notifications",
     "theme",
     "worktree",
-    "mission control"
+    "mission control",
+    "vibe coding",
+    "vibenaut"
   ],
   "activationEvents": [
     "onStartupFinished"
@@ -54,27 +56,32 @@
   "contributes": {
     "themes": [
       {
-        "label": "Agent36 Neon",
+        "id": "Agent36 Neon",
+        "label": "Vibenaut Neon",
         "uiTheme": "vs-dark",
         "path": "./themes/agent36-neon-color-theme.json"
       },
       {
-        "label": "Agent36 Aurora",
+        "id": "Agent36 Aurora",
+        "label": "Vibenaut Aurora",
         "uiTheme": "vs-dark",
         "path": "./themes/agent36-aurora-color-theme.json"
       },
       {
-        "label": "Agent36 Ember",
+        "id": "Agent36 Ember",
+        "label": "Vibenaut Ember",
         "uiTheme": "vs-dark",
         "path": "./themes/agent36-ember-color-theme.json"
       },
       {
-        "label": "Agent36 Matrix",
+        "id": "Agent36 Matrix",
+        "label": "Vibenaut Matrix",
         "uiTheme": "vs-dark",
         "path": "./themes/agent36-matrix-color-theme.json"
       },
       {
-        "label": "Agent36 Daylight",
+        "id": "Agent36 Daylight",
+        "label": "Vibenaut Daylight",
         "uiTheme": "vs",
         "path": "./themes/agent36-daylight-color-theme.json"
       }
@@ -83,7 +90,7 @@
       "activitybar": [
         {
           "id": "agent36",
-          "title": "Mission Control",
+          "title": "Vibenaut",
           "icon": "media/activity.svg"
         }
       ]
@@ -98,159 +105,159 @@
         {
           "type": "webview",
           "id": "agent36.sidebar",
-          "name": "Mission Control"
+          "name": "Cockpit"
         }
       ]
     },
     "commands": [
       {
         "command": "agent36.openDashboard",
-        "title": "Open Mission Control",
-        "category": "Agent36",
+        "title": "Open Vibenaut",
+        "category": "Vibenaut",
         "icon": "$(dashboard)"
       },
       {
         "command": "agent36.refresh",
         "title": "Refresh Everything",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(refresh)"
       },
       {
         "command": "agent36.newAgent",
         "title": "Launch New Agent…",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(rocket)"
       },
       {
         "command": "agent36.toggleAgentMode",
         "title": "Toggle Agent Mode (focus layout)",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.connectGit",
         "title": "Connect Git Provider (GitHub / GitLab)…",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.connectDeploy",
         "title": "Connect Deployment Platform…",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.removeDeploy",
         "title": "Remove Deployment Platform…",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.disconnect",
         "title": "Forget Stored Token…",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.installClaudeHooks",
         "title": "Install Claude Code Live Hooks (this workspace)",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.openConfig",
         "title": "Open .mission-control.json",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.rebuildArchitecture",
         "title": "Rebuild Architecture Map",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.focusCommandBar",
         "title": "Ask an Agent… (command bar)",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.selectTheme",
         "title": "Select Theme…",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(symbol-color)"
       },
       {
         "command": "agent36.openNotifications",
         "title": "Open Notifications",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(bell)"
       },
       {
         "command": "agent36.snooze",
         "title": "Snooze Notifications…",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(bell-slash)"
       },
       {
         "command": "agent36.markAllRead",
         "title": "Mark All Notifications Read",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(check-all)"
       },
       {
         "command": "agent36.openWalkthrough",
         "title": "Open Get Started Walkthrough",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(book)"
       },
       {
         "command": "agent36.menu",
         "title": "Quick Menu",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(pulse)"
       },
       {
         "command": "agent36.takeBreak",
         "title": "Take a Break…",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(coffee)"
       },
       {
         "command": "agent36.endBreak",
         "title": "End Break",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(debug-stop)"
       },
       {
         "command": "agent36.extendBreak",
         "title": "Extend Break by 5 Minutes",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.startWork",
         "title": "Start Work Session (automatic breaks)",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(play)"
       },
       {
         "command": "agent36.stopWork",
         "title": "Stop Work Session",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(debug-stop)"
       },
       {
         "command": "agent36.toggleWork",
         "title": "Start / Stop Work Session",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.openSession",
         "title": "Open Claude Session",
-        "category": "Agent36"
+        "category": "Vibenaut"
       },
       {
         "command": "agent36.addWidget",
         "title": "Add Custom Widget…",
-        "category": "Agent36",
+        "category": "Vibenaut",
         "icon": "$(add)"
       },
       {
         "command": "agent36.validateWidget",
         "title": "Validate Custom Widget…",
-        "category": "Agent36"
+        "category": "Vibenaut"
       }
     ],
     "menus": {
@@ -316,12 +323,12 @@
       }
     ],
     "configuration": {
-      "title": "Agent36 Mission Control",
+      "title": "Vibenaut",
       "properties": {
         "agent36.openOnStartup": {
           "type": "boolean",
           "default": true,
-          "description": "Open the Mission Control dashboard when a workspace opens."
+          "description": "Open the Vibenaut dashboard when a workspace opens."
         },
         "agent36.refreshSeconds": {
           "type": "number",
@@ -401,7 +408,7 @@
         "agent36.agentMode.applyTheme": {
           "type": "boolean",
           "default": false,
-          "description": "Switch VS Code to the Agent36 color theme matching the dashboard look when Agent Mode is turned on."
+          "description": "Switch VS Code to the Vibenaut color theme matching the dashboard look when Agent Mode is turned on."
         },
         "agent36.notifications.toasts": {
           "type": "string",
@@ -446,7 +453,7 @@
           ],
           "default": "auto",
           "enumDescriptions": [
-            "Follow VS Code: match your color theme, unless it is one of the Agent36 themes",
+            "Follow VS Code: match your color theme, unless it is one of the Vibenaut themes",
             "Always use your VS Code color theme, fonts and icons",
             "Cyan & magenta on deep space",
             "Teal & violet northern lights",
@@ -454,7 +461,7 @@
             "Phosphor green terminal",
             "Clean light theme"
           ],
-          "description": "Mission Control look. By default it matches your VS Code color theme. The Agent36 looks are optional; \"Agent36: Select Theme\" can also switch VS Code to the matching color theme."
+          "description": "Vibenaut look. By default it matches your VS Code color theme. The Vibenaut looks are optional; \"Vibenaut: Select Theme\" can also switch VS Code to the matching color theme."
         },
         "agent36.break.minutes": {
           "type": "number",
@@ -484,7 +491,7 @@
           "type": "number",
           "default": 50,
           "minimum": 0,
-          "description": "Minutes of focus between breaks (0 turns it off). In a work session (Agent36: Start Work Session) a break starts by itself at this rhythm; otherwise a reminder asks. The status bar shows the countdown."
+          "description": "Minutes of focus between breaks (0 turns it off). In a work session (Vibenaut: Start Work Session) a break starts by itself at this rhythm; otherwise a reminder asks. The status bar shows the countdown."
         },
         "agent36.sound": {
           "type": "boolean",
@@ -506,16 +513,16 @@
     "walkthroughs": [
       {
         "id": "agent36.start",
-        "title": "Get started with Mission Control",
+        "title": "Get started with Vibenaut",
         "description": "Supervise your coding agents, CI and deployments from one cockpit. About two minutes.",
         "steps": [
           {
             "id": "dashboard",
-            "title": "Open Mission Control",
-            "description": "Your cockpit: inbox, agents, pull requests, deployments and a live map of the codebase.\n[Open Mission Control](command:agent36.openDashboard)",
+            "title": "Open Vibenaut",
+            "description": "Your cockpit: inbox, agents, pull requests, deployments and a live map of the codebase.\n[Open Vibenaut](command:agent36.openDashboard)",
             "media": {
               "image": "media/walkthrough/dashboard.png",
-              "altText": "Mission Control dashboard"
+              "altText": "Vibenaut dashboard"
             },
             "completionEvents": [
               "onCommand:agent36.openDashboard"

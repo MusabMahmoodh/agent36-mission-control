@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/MusabMahmoodh/agent36-mission-control/media/agent36-widget.schema.json",
-  "title": "Agent36 Mission Control custom widget (v1)",
+  "title": "Vibenaut custom widget (v1)",
   "description": "A dashboard widget as data: a JSON file in .mission-control/widgets or ~/.agent36/widgets, drawn by the extension's generic renderer. Plain text only: no HTML, CSS, scripts or secrets anywhere.",
   "type": "object",
   "additionalProperties": false,
